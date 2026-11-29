@@ -10,6 +10,9 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 가독성 높은 한글/영문 폰트 로드 -->
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- 거래명세표 PDF 생성용 라이브러리 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -21,6 +24,34 @@
       }
     };
   </script>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+    @media print {
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body > *:not(#statementPrintPortal) { display: none !important; }
+      #statementPrintPortal {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #statementPrintPortal #tsSheetPaper {
+        width: 210mm !important;
+        margin: 0 auto !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900 min-h-screen">
 
@@ -170,6 +201,7 @@
 
     // [통합 앱 설정 & 배송/매출 키]
     companyName: 'shinsungCompanyName',
+    supplierInfo: 'shinsungSupplierInfo',
     soundEnabled: 'shinsungSoundEnabled',
     deliverySchedules: 'deliverySchedules',
     deliveryRecords: 'deliveryRecords',
@@ -283,6 +315,30 @@
 
   function money(n) {
     return num(n).toLocaleString() + '원';
+  }
+
+  function numberToKoreanMoney(n) {
+    const absVal = Math.floor(Math.abs(num(n)));
+    if (absVal === 0) return '영';
+    const digits = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+    const subUnits = ['', '십', '백', '천'];
+    const bigUnits = ['', '만', '억', '조'];
+    const str = String(absVal);
+    let result = '';
+    let groupIdx = 0;
+    for (let i = str.length; i > 0; i -= 4) {
+      const start = Math.max(0, i - 4);
+      const chunk = str.slice(start, i);
+      let chunkStr = '';
+      for (let j = 0; j < chunk.length; j++) {
+        const d = Number(chunk[j]);
+        const pos = chunk.length - 1 - j;
+        if (d > 0) chunkStr += digits[d] + subUnits[pos];
+      }
+      if (chunkStr) result = chunkStr + bigUnits[groupIdx] + result;
+      groupIdx++;
+    }
+    return (num(n) < 0 ? '마이너스 ' : '') + result;
   }
 
   function escapeHtml(str) {
@@ -527,6 +583,7 @@
     editingInboundRecord: null,
 
     companyName: (localStorage.getItem(KEYS.companyName) || '').trim() || DEFAULT_COMPANY_NAME,
+    supplierInfo: loadJSON(KEYS.supplierInfo, { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '' }),
     soundEnabled: loadJSON(KEYS.soundEnabled, true),
 
     clients: loadJSON(KEYS.clients, []),
@@ -549,6 +606,27 @@
 
   function getCompanyName() {
     return (state.companyName || '').trim() || DEFAULT_COMPANY_NAME;
+  }
+
+  function getSupplierInfo() {
+    const raw = (state.supplierInfo && typeof state.supplierInfo === 'object') ? state.supplierInfo : {};
+    return {
+      name: (raw.name || '').trim() || getCompanyName(),
+      bizNo: (raw.bizNo || '').trim(),
+      ceo: (raw.ceo || '').trim(),
+      phone: (raw.phone || '').trim(),
+      email: (raw.email || '').trim(),
+      addr: (raw.addr || '').trim()
+    };
+  }
+
+  function getClientStatementName(client, fallbackName = '') {
+    return (client?.statementName || '').trim() || (client?.name || fallbackName || '');
+  }
+
+  function getItemStatementName(itemName) {
+    const it = state.items.find(x => x.name === itemName);
+    return (it?.statementName || '').trim() || itemName;
   }
 
   function applyCompanyBranding() {
@@ -2024,12 +2102,17 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-[11px] font-bold text-slate-500 block mb-1">거래처명 *</label>
-              <input type="text" id="cName" placeholder="예: 한빛테크" onkeydown="clientEnterNext(event, 'cPhone')" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:border-indigo-500 outline-none" />
+              <input type="text" id="cName" placeholder="예: 승일" onkeydown="clientEnterNext(event, 'cStatementName')" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:border-indigo-500 outline-none" />
             </div>
             <div>
-              <label class="text-[11px] font-bold text-slate-500 block mb-1">연락처 (전화 연동)</label>
-              <input type="tel" id="cPhone" placeholder="예: 010-1234-5678" oninput="formatPhoneInput(this)" onkeydown="clientEnterNext(event, 'cAddr')" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:border-indigo-500 outline-none" />
+              <label class="text-[11px] font-bold text-indigo-600 block mb-1">📄 명세표용 정식 상호 (선택)</label>
+              <input type="text" id="cStatementName" placeholder="예: 주식회사 승일 (미입력 시 거래처명 사용)" onkeydown="clientEnterNext(event, 'cPhone')" class="w-full px-3 py-2.5 bg-indigo-50/40 border border-indigo-200 rounded-xl text-sm font-semibold focus:bg-white focus:border-indigo-500 outline-none" />
             </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-bold text-slate-500 block mb-1">연락처 (전화 연동)</label>
+            <input type="tel" id="cPhone" placeholder="예: 010-1234-5678" oninput="formatPhoneInput(this)" onkeydown="clientEnterNext(event, 'cAddr')" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:bg-white focus:border-indigo-500 outline-none" />
           </div>
 
           <div>
@@ -2269,6 +2352,9 @@
         : '';
 
       const extraBadges = [];
+      if (item.statementName && item.statementName.trim()) {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold">📄 명세표: ${escapeHtml(item.statementName.trim())}</span>`);
+      }
       if (item.paymentType && item.paymentType !== '미지정') {
         extraBadges.push(`<span class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">💳 ${escapeHtml(item.paymentType)}</span>`);
       }
@@ -2470,6 +2556,8 @@
     document.getElementById('cFormTitle').innerText = `✏️ '${item.name}' 정보 수정`;
     document.getElementById('cSaveBtn').innerText = '수정 내용 저장';
     document.getElementById('cName').value = item.name || '';
+    const stNameEl = document.getElementById('cStatementName');
+    if (stNameEl) stNameEl.value = item.statementName || '';
     document.getElementById('cPhone').value = item.phone || '';
     document.getElementById('cAddr').value = item.addr || '';
     document.getElementById('cPrice').value = item.price || '';
@@ -2543,6 +2631,7 @@
     const newItem = {
       id: state.editingClientId || Date.now(),
       name,
+      statementName: (document.getElementById('cStatementName')?.value || '').trim(),
       phone: (document.getElementById('cPhone').value || '').trim(),
       addr: (document.getElementById('cAddr').value || '').trim(),
       price: (document.getElementById('cPrice').value || '').trim(),
@@ -2571,7 +2660,7 @@
       state.clients.push(newItem);
       persistClients();
       showToast(`✅ '${name}' 거래처가 등록되었습니다.`);
-      ['cName', 'cPhone', 'cAddr', 'cPrice', 'cQty', 'cRental', 'cStock', 'cMemo', 'cVisitMonthDay'].forEach(id => {
+      ['cName', 'cStatementName', 'cPhone', 'cAddr', 'cPrice', 'cQty', 'cRental', 'cStock', 'cMemo', 'cVisitMonthDay'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
@@ -5223,9 +5312,12 @@
             `}
           </div>
 
-          <div class="grid grid-cols-3 gap-2 pt-1">
-            <button type="button" onclick="closeCustomModal()" class="py-3 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm">닫기</button>
-            <button type="button" id="stCopyTextBtn" class="col-span-2 py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow active:scale-95">📋 카톡·문자 내역 복사</button>
+          <div class="space-y-2 pt-1">
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="stPdfBtn" class="py-3 rounded-xl bg-slate-900 text-white font-extrabold text-sm shadow active:scale-95 transition">📄 거래명세표 PDF</button>
+              <button type="button" id="stCopyTextBtn" class="py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow active:scale-95 transition">📋 카톡·문자 복사</button>
+            </div>
+            <button type="button" onclick="closeCustomModal()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs">닫기</button>
           </div>
         </div>
       `);
@@ -5259,6 +5351,26 @@
         activePreset = 'custom';
         endStr = ev.target.value;
         renderStatementContent();
+      };
+
+      document.getElementById('stPdfBtn').onclick = () => {
+        if (displayRecs.length === 0) {
+          showToast('⚠️ 거래명세표로 발행할 납품 내역이 없습니다.');
+          return;
+        }
+        const pdfPeriodStart = (activePreset === 'all' || activePreset === 'unpaidOnly')
+          ? displayRecs[0].date
+          : startStr;
+        const pdfPeriodEnd = (activePreset === 'all' || activePreset === 'unpaidOnly')
+          ? displayRecs[displayRecs.length - 1].date
+          : endStr;
+        openTransactionStatementPdfModal({
+          client,
+          fallbackName: cName,
+          periodStart: pdfPeriodStart,
+          periodEnd: pdfPeriodEnd,
+          records: displayRecs
+        });
       };
 
       document.getElementById('stCopyTextBtn').onclick = () => {
@@ -5305,6 +5417,679 @@
     }
 
     renderStatementContent();
+  }
+
+  function openTransactionStatementPdfModal({ client, fallbackName, periodStart, periodEnd, records }) {
+    let recipientName = getClientStatementName(client, fallbackName);
+    let periodText = `${periodStart} ~ ${periodEnd}`;
+    const supplier = getSupplierInfo();
+
+    // 1. 상품별 합계 집계 (품목 + 단가 기준)
+    const itemGroupMap = new Map();
+    const detailRows = [];
+
+    records.forEach(r => {
+      if (num(r.qty189) > 0) {
+        const dispName = getItemStatementName('18.9L');
+        const unitPrice = num(r.price189);
+        const key = `${dispName}__${unitPrice}`;
+        if (!itemGroupMap.has(key)) {
+          itemGroupMap.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+        }
+        const g = itemGroupMap.get(key);
+        g.qty += num(r.qty189);
+        g.total += num(r.qty189) * unitPrice;
+        detailRows.push({ date: r.date, name: dispName, qty: num(r.qty189), note: r.memo || '' });
+      }
+      (r.extraItems || []).forEach(ex => {
+        if (num(ex.qty) > 0) {
+          const dispName = getItemStatementName(ex.name);
+          const unitPrice = num(ex.price);
+          const key = `${dispName}__${unitPrice}`;
+          if (!itemGroupMap.has(key)) {
+            itemGroupMap.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+          }
+          const g = itemGroupMap.get(key);
+          g.qty += num(ex.qty);
+          g.total += num(ex.qty) * unitPrice;
+          detailRows.push({ date: r.date, name: dispName, qty: num(ex.qty), note: r.memo || '' });
+        }
+      });
+    });
+
+    const summaryRows = Array.from(itemGroupMap.values()).map(g => {
+      const supplyUnitPrice = Math.round(g.unitPrice / 1.1);
+      const supply = Math.round(g.total / 1.1);
+      const vat = g.total - supply;
+      return { ...g, supplyUnitPrice, supply, vat };
+    });
+
+    const grandTotal = summaryRows.reduce((a, x) => a + x.total, 0);
+    const grandSupply = summaryRows.reduce((a, x) => a + x.supply, 0);
+    const grandVat = grandTotal - grandSupply;
+    const koreanTotal = numberToKoreanMoney(grandTotal);
+
+    const minSummaryRows = 4;
+    const emptySummaryCount = Math.max(0, minSummaryRows - summaryRows.length);
+    const minDetailRows = 4;
+    const emptyDetailCount = Math.max(0, minDetailRows - detailRows.length);
+
+    function buildSheetInnerHtml() {
+      const tdBase = 'border:1px solid #334155; padding:9px 10px; vertical-align:middle; line-height:1.25;';
+      const summaryRowsHtml = summaryRows.map(row => `
+        <tr>
+          <td class="ts-cell" style="${tdBase} text-align:left;">${escapeHtml(row.name)}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.qty.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.supplyUnitPrice.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.supply.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.vat.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.total.toLocaleString()}</td>
+        </tr>
+      `).join('') + Array.from({ length: emptySummaryCount }).map(() => `
+        <tr>
+          <td class="ts-cell" style="${tdBase} height:34px;">&nbsp;</td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+        </tr>
+      `).join('');
+
+      const detailRowsHtml = detailRows.map(row => `
+        <tr>
+          <td class="ts-cell" style="${tdBase} text-align:left; white-space:nowrap;">${escapeHtml(row.date)}</td>
+          <td class="ts-cell" style="${tdBase} text-align:left;">${escapeHtml(row.name)}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.qty.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:left;">${escapeHtml(row.note)}</td>
+        </tr>
+      `).join('') + Array.from({ length: emptyDetailCount }).map(() => `
+        <tr>
+          <td class="ts-cell" style="${tdBase} height:34px;">&nbsp;</td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+        </tr>
+      `).join('');
+
+      return `
+        <div id="tsSheetPaper" style="width:794px; background:#ffffff; color:#111827; padding:54px 54px 62px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4;">
+          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:26px; color:#0f172a;">거래명세표</div>
+
+          <div style="display:flex; gap:10px; margin-bottom:20px;">
+            <div style="flex:1; border:1px solid #1e293b; border-radius:8px; padding:12px 15px; display:flex; flex-direction:column; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; color:#0f172a;">공급받는자</div>
+              <div style="flex:1; display:flex; flex-direction:column; justify-content:center; padding-bottom:6px;">
+                <div style="font-size:15.5px; font-weight:800; color:#0f172a; margin-bottom:10px;">상호 : <span id="tsRecipientDisplay">${escapeHtml(recipientName)}</span></div>
+                <div style="font-size:13px; font-weight:500; color:#1e293b;">공급기간 : <span id="tsPeriodDisplay">${escapeHtml(periodText)}</span></div>
+              </div>
+            </div>
+
+            <div style="flex:1; border:1px solid #1e293b; border-radius:8px; padding:11px 15px; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; margin-bottom:8px; color:#0f172a;">공급자</div>
+              <table style="width:100%; border-collapse:collapse; font-size:12.5px; line-height:1.55;">
+                <tr>
+                  <td style="width:76px; color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">상호</td>
+                  <td style="color:#0f172a; font-weight:700; padding:1.5px 0;">${escapeHtml(supplier.name)}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">사업자번호</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.bizNo || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">대표</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.ceo || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">전화</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.phone || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">이메일</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.email || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">주소</td>
+                  <td style="color:#0f172a; padding:1.5px 0; word-break:keep-all;">${escapeHtml(supplier.addr || '-')}</td>
+                </tr>
+              </table>
+            </div>
+          </div>
+
+          <div style="border:1px solid #1e293b; border-radius:8px; padding:13px 16px; text-align:center; margin-bottom:24px;">
+            <div style="font-size:13.5px; font-weight:800; color:#334155; margin-bottom:8px;">총 합계 금액</div>
+            <div style="font-size:13.5px; color:#0f172a; line-height:1.5;">
+              <span style="font-size:14.5px; font-weight:700;">일금</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 4px;">${escapeHtml(koreanTotal)}원정</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 6px;">₩ ${grandTotal.toLocaleString()}</span>
+              <span style="font-size:13px; color:#334155; font-weight:600;">/ 공급가액 : ${grandSupply.toLocaleString()} &nbsp; 부가세 : ${grandVat.toLocaleString()}</span>
+            </div>
+          </div>
+
+          <div style="font-size:14px; font-weight:800; margin-bottom:8px; color:#0f172a;">상품별 합계</div>
+          <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:26px;">
+            <thead>
+              <tr style="background:#e2e8f0;">
+                <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:34%;">상품</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">공급 합계</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">단가</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:15%; white-space:nowrap;">공급가액</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:13%; white-space:nowrap;">부가세</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:16%; white-space:nowrap;">합계금액</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${summaryRowsHtml}
+              <tr style="font-weight:800; background:#f8fafc;">
+                <td colspan="3" class="ts-cell" style="${tdBase} text-align:left;">합계</td>
+                <td class="ts-cell" style="${tdBase} text-align:right;">${grandSupply.toLocaleString()}</td>
+                <td class="ts-cell" style="${tdBase} text-align:right;">${grandVat.toLocaleString()}</td>
+                <td class="ts-cell" style="${tdBase} text-align:right;">${grandTotal.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="font-size:14px; font-weight:800; margin-bottom:8px; color:#0f172a;">· 상세 내역</div>
+          <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:22%;">공급일자</th>
+                <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:40%;">품명</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:14%;">수 량</th>
+                <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:24%;">비 고</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${detailRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    openCustomModal(`
+      <div class="bg-white rounded-2xl p-4 w-full max-w-2xl shadow-2xl border border-slate-200 space-y-3 max-h-[94vh] flex flex-col">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <div class="text-base font-extrabold text-slate-900">📄 거래명세표 미리보기 · PDF 저장</div>
+            <div class="text-[11px] text-slate-500">아래 내용을 확인한 뒤 PDF 파일로 저장하세요. (공급자 정보는 ⚙️설정 → 상호·공급자에서 수정)</div>
+          </div>
+          <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-extrabold shrink-0">✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 shrink-0">
+          <div>
+            <label class="text-[10px] font-extrabold text-slate-500 block mb-0.5">공급받는자 상호 (바로 수정 가능)</label>
+            <input type="text" id="tsEditRecipient" value="${escapeHtml(recipientName)}" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="text-[10px] font-extrabold text-slate-500 block mb-0.5">공급기간 표기</label>
+            <input type="text" id="tsEditPeriod" value="${escapeHtml(periodText)}" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-bold outline-none focus:border-indigo-500" />
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-auto bg-slate-200/80 rounded-xl p-3 border border-slate-300">
+          <div id="tsPreviewHost" class="mx-auto shadow-lg bg-white" style="width:794px;">
+            ${buildSheetInnerHtml()}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-12 gap-2 pt-1 shrink-0">
+          <button type="button" onclick="closeCustomModal()" class="col-span-3 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm">닫기</button>
+          <button type="button" id="tsPrintBtn" class="col-span-3 py-3 rounded-xl bg-slate-700 text-white font-extrabold text-xs sm:text-sm active:scale-95 transition">🖨️ 인쇄</button>
+          <button type="button" id="tsDownloadPdfBtn" class="col-span-6 py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-xs sm:text-sm shadow active:scale-95 transition">📥 PDF 파일 저장</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('tsEditRecipient').addEventListener('input', (e) => {
+      recipientName = e.target.value;
+      const el = document.getElementById('tsRecipientDisplay');
+      if (el) el.innerText = recipientName;
+    });
+    document.getElementById('tsEditPeriod').addEventListener('input', (e) => {
+      periodText = e.target.value;
+      const el = document.getElementById('tsPeriodDisplay');
+      if (el) el.innerText = periodText;
+    });
+
+    document.getElementById('tsPrintBtn').onclick = () => {
+      const sheet = document.getElementById('tsSheetPaper');
+      if (!sheet) return;
+      let portal = document.getElementById('statementPrintPortal');
+      if (!portal) {
+        portal = document.createElement('div');
+        portal.id = 'statementPrintPortal';
+        portal.style.display = 'none';
+        document.body.appendChild(portal);
+      }
+      portal.innerHTML = sheet.outerHTML;
+      window.print();
+    };
+
+    async function loadKoreanPdfFonts() {
+      if (window.__koreanPdfFontCache) return window.__koreanPdfFontCache;
+      const toBase64 = (buffer) => {
+        const bytes = new Uint8Array(buffer);
+        const chunks = [];
+        const chunkSize = 8192;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+        }
+        return btoa(chunks.join(''));
+      };
+      const fetchWithMirror = async (urls) => {
+        for (const u of urls) {
+          try {
+            const res = await fetch(u, { mode: 'cors' });
+            if (res.ok) return await res.arrayBuffer();
+          } catch (e) {}
+        }
+        throw new Error('Font fetch failed');
+      };
+      const [regBuf, boldBuf] = await Promise.all([
+        fetchWithMirror([
+          'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Regular.ttf',
+          'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf'
+        ]),
+        fetchWithMirror([
+          'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Bold.ttf',
+          'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Bold.ttf'
+        ])
+      ]);
+      window.__koreanPdfFontCache = {
+        regular: toBase64(regBuf),
+        bold: toBase64(boldBuf)
+      };
+      return window.__koreanPdfFontCache;
+    }
+
+    function buildVectorStatementPdf(fonts) {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
+      pdf.addFileToVFS('NanumGothic-Regular.ttf', fonts.regular);
+      pdf.addFont('NanumGothic-Regular.ttf', 'NanumGothic', 'normal');
+      pdf.addFileToVFS('NanumGothic-Bold.ttf', fonts.bold);
+      pdf.addFont('NanumGothic-Bold.ttf', 'NanumGothic', 'bold');
+
+      const marginX = 15;
+      const contentW = 180;
+      const pageBottom = 281;
+      let y = 20;
+
+      // 1. 제목 (거래명세표)
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(22);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('거 래 명 세 표', 105, y, { align: 'center' });
+      y += 11;
+
+      // 2. 공급받는자 / 공급자 2단 둥근 박스
+      const gap = 3;
+      const boxW = (contentW - gap) / 2;
+      const leftX = marginX;
+      const rightX = marginX + boxW + gap;
+
+      const supRows = [
+        ['상호', supplier.name || '-'],
+        ['사업자번호', supplier.bizNo || '-'],
+        ['대표', supplier.ceo || '-'],
+        ['전화', supplier.phone || '-'],
+        ['이메일', supplier.email || '-'],
+        ['주소', supplier.addr || '-']
+      ];
+
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(8.8);
+      const valMaxW = boxW - 26;
+      const preparedSupRows = supRows.map(([k, v]) => ({
+        k,
+        lines: pdf.splitTextToSize(String(v), valMaxW)
+      }));
+      const supLinesCount = preparedSupRows.reduce((acc, r) => acc + Math.max(1, r.lines.length), 0);
+      const boxH = Math.max(41, 13 + supLinesCount * 4.5 + 3);
+
+      pdf.setDrawColor(30, 41, 59);
+      pdf.setLineWidth(0.35);
+      pdf.roundedRect(leftX, y, boxW, boxH, 2.2, 2.2, 'S');
+      pdf.roundedRect(rightX, y, boxW, boxH, 2.2, 2.2, 'S');
+
+      // 좌측 박스: 공급받는자 (상호·공급기간 세로 중앙 정렬)
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('공급받는자', leftX + 4, y + 7);
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(11);
+      const recLines = pdf.splitTextToSize(`상호 : ${recipientName || ''}`, boxW - 8);
+      const blockH = recLines.length * 5.2 + 3 + 4.5;
+      const centerStartY = y + 10 + (boxH - 12 - blockH) / 2 + 3.5;
+
+      recLines.forEach((ln, i) => {
+        pdf.text(ln, leftX + 4, centerStartY + i * 5.2);
+      });
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(9.2);
+      pdf.setTextColor(30, 41, 59);
+      pdf.text(`공급기간 : ${periodText}`, leftX + 4, centerStartY + recLines.length * 5.2 + 3);
+
+      // 우측 박스: 공급자
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('공급자', rightX + 4, y + 7);
+
+      let sy = y + 13.5;
+      preparedSupRows.forEach((r, idx) => {
+        pdf.setFont('NanumGothic', 'bold');
+        pdf.setFontSize(8.6);
+        pdf.setTextColor(71, 85, 105);
+        pdf.text(r.k, rightX + 4, sy);
+
+        pdf.setFont('NanumGothic', idx === 0 ? 'bold' : 'normal');
+        pdf.setFontSize(8.8);
+        pdf.setTextColor(15, 23, 42);
+        r.lines.forEach((ln, li) => {
+          pdf.text(ln, rightX + 23, sy + li * 4.3);
+        });
+        sy += Math.max(1, r.lines.length) * 4.5;
+      });
+
+      y += boxH + 5.5;
+
+      // 3. 총 합계 금액 둥근 박스
+      const totalBoxH = 19.5;
+      pdf.setDrawColor(30, 41, 59);
+      pdf.setLineWidth(0.35);
+      pdf.roundedRect(marginX, y, contentW, totalBoxH, 2.2, 2.2, 'S');
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10);
+      pdf.setTextColor(51, 65, 85);
+      pdf.text('총 합계 금액', 105, y + 6.5, { align: 'center' });
+
+      const part1 = '일금 ';
+      const part2 = `${koreanTotal}원정`;
+      const part3 = `₩ ${grandTotal.toLocaleString()}`;
+      const part4 = `  /  공급가액 : ${grandSupply.toLocaleString()}   부가세 : ${grandVat.toLocaleString()}`;
+
+      let scaleF = 1;
+      const measureTotalLine = (sf) => {
+        pdf.setFont('NanumGothic', 'bold'); pdf.setFontSize(10.5 * sf); const w1 = pdf.getTextWidth(part1);
+        pdf.setFont('NanumGothic', 'bold'); pdf.setFontSize(13 * sf); const w2 = pdf.getTextWidth(part2);
+        pdf.setFont('NanumGothic', 'bold'); pdf.setFontSize(13 * sf); const w3 = pdf.getTextWidth(part3);
+        pdf.setFont('NanumGothic', 'normal'); pdf.setFontSize(9.5 * sf); const w4 = pdf.getTextWidth(part4);
+        const sp = 3.2 * sf;
+        return { w1, w2, w3, w4, sp, totalW: w1 + w2 + sp + w3 + w4 };
+      };
+      let m = measureTotalLine(1);
+      if (m.totalW > contentW - 8) {
+        scaleF = (contentW - 8) / m.totalW;
+        m = measureTotalLine(scaleF);
+      }
+
+      let tx = 105 - m.totalW / 2;
+      const ty = y + 14.5;
+      pdf.setTextColor(15, 23, 42);
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5 * scaleF);
+      pdf.text(part1, tx, ty);
+      tx += m.w1;
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(13 * scaleF);
+      pdf.text(part2, tx, ty);
+      pdf.setDrawColor(15, 23, 42);
+      pdf.setLineWidth(0.35);
+      pdf.line(tx, ty + 1.2, tx + m.w2, ty + 1.2);
+      tx += m.w2 + m.sp;
+
+      pdf.text(part3, tx, ty);
+      pdf.line(tx, ty + 1.2, tx + m.w3, ty + 1.2);
+      tx += m.w3;
+
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(9.5 * scaleF);
+      pdf.setTextColor(51, 65, 85);
+      pdf.text(part4, tx, ty);
+
+      y += totalBoxH + 7;
+
+      // 표 그리기 공용 헬퍼 (완벽한 벡터 테두리 & 수직 중앙 정렬)
+      const drawTableRow = (cols, cells, rowY, { bg = null, bold = false, fontSize = 9, minH = 8.2 } = {}) => {
+        pdf.setFont('NanumGothic', bold ? 'bold' : 'normal');
+        pdf.setFontSize(fontSize);
+
+        let cursor = 0;
+        const wrappedCells = cells.map((cell) => {
+          const span = cell.colspan || 1;
+          let w = 0;
+          for (let s = 0; s < span; s++) w += cols[cursor + s] || 0;
+          cursor += span;
+          const text = String(cell.text ?? '');
+          const lines = text ? pdf.splitTextToSize(text, Math.max(6, w - 4.5)) : [''];
+          return { ...cell, w, lines };
+        });
+
+        const maxLines = Math.max(1, ...wrappedCells.map(c => c.lines.length));
+        const rowH = Math.max(minH, maxLines * 4.2 + 4);
+
+        let cx = marginX;
+        for (const cell of wrappedCells) {
+          const cw = cell.w;
+
+          if (bg) {
+            pdf.setFillColor(bg[0], bg[1], bg[2]);
+            pdf.rect(cx, rowY, cw, rowH, 'F');
+          }
+          pdf.setDrawColor(51, 65, 85);
+          pdf.setLineWidth(0.25);
+          pdf.rect(cx, rowY, cw, rowH, 'S');
+
+          pdf.setTextColor(15, 23, 42);
+          pdf.setFont('NanumGothic', (bold || cell.bold) ? 'bold' : 'normal');
+          pdf.setFontSize(fontSize);
+
+          const textBlockH = (cell.lines.length - 1) * 4.2;
+          const midY = rowY + rowH / 2 - textBlockH / 2;
+          cell.lines.forEach((ln, li) => {
+            if (!ln) return;
+            const align = cell.align || 'left';
+            const textX = align === 'right' ? (cx + cw - 2.3) : (align === 'center' ? cx + cw / 2 : cx + 2.3);
+            pdf.text(ln, textX, midY + li * 4.2, { align, baseline: 'middle' });
+          });
+
+          cx += cw;
+        }
+        return rowH;
+      };
+
+      // 4. 상품별 합계 표 (상품 34%, 공급합계 11%, 단가 11%, 공급가액 15%, 부가세 13%, 합계금액 16%)
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('상품별 합계', marginX, y);
+      y += 3.2;
+
+      const sumCols = [
+        contentW * 0.34,
+        contentW * 0.11,
+        contentW * 0.11,
+        contentW * 0.15,
+        contentW * 0.13,
+        contentW * 0.16
+      ];
+
+      const drawSummaryHeader = () => {
+        y += drawTableRow(sumCols, [
+          { text: '상품', align: 'left' },
+          { text: '공급 합계', align: 'right' },
+          { text: '단가', align: 'right' },
+          { text: '공급가액', align: 'right' },
+          { text: '부가세', align: 'right' },
+          { text: '합계금액', align: 'right' }
+        ], y, { bg: [226, 232, 240], bold: true, fontSize: 8.8, minH: 8.5 });
+      };
+      drawSummaryHeader();
+
+      for (const row of summaryRows) {
+        if (y + 12 > pageBottom) {
+          pdf.addPage();
+          y = 18;
+          drawSummaryHeader();
+        }
+        y += drawTableRow(sumCols, [
+          { text: row.name, align: 'left' },
+          { text: row.qty.toLocaleString(), align: 'right' },
+          { text: row.supplyUnitPrice.toLocaleString(), align: 'right' },
+          { text: row.supply.toLocaleString(), align: 'right' },
+          { text: row.vat.toLocaleString(), align: 'right' },
+          { text: row.total.toLocaleString(), align: 'right' }
+        ], y, { fontSize: 8.8 });
+      }
+      for (let i = 0; i < emptySummaryCount; i++) {
+        y += drawTableRow(sumCols, [
+          { text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }
+        ], y, { fontSize: 8.8 });
+      }
+
+      if (y + 10 > pageBottom) {
+        pdf.addPage();
+        y = 18;
+      }
+      y += drawTableRow(sumCols, [
+        { text: '합계', align: 'left', colspan: 3 },
+        { text: grandSupply.toLocaleString(), align: 'right' },
+        { text: grandVat.toLocaleString(), align: 'right' },
+        { text: grandTotal.toLocaleString(), align: 'right' }
+      ], y, { bg: [248, 250, 252], bold: true, fontSize: 9 });
+
+      y += 8.5;
+
+      // 5. · 상세 내역 표 (공급일자 22%, 품명 40%, 수량 14%, 비고 24%)
+      if (y + 22 > pageBottom) {
+        pdf.addPage();
+        y = 18;
+      }
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('· 상세 내역', marginX, y);
+      y += 3.2;
+
+      const detCols = [
+        contentW * 0.22,
+        contentW * 0.40,
+        contentW * 0.14,
+        contentW * 0.24
+      ];
+
+      const drawDetailHeader = () => {
+        y += drawTableRow(detCols, [
+          { text: '공급일자', align: 'left' },
+          { text: '품명', align: 'left' },
+          { text: '수 량', align: 'right' },
+          { text: '비 고', align: 'left' }
+        ], y, { bg: [241, 245, 249], bold: true, fontSize: 8.8, minH: 8.5 });
+      };
+      drawDetailHeader();
+
+      for (const row of detailRows) {
+        if (y + 12 > pageBottom) {
+          pdf.addPage();
+          y = 18;
+          drawDetailHeader();
+        }
+        y += drawTableRow(detCols, [
+          { text: row.date, align: 'left' },
+          { text: row.name, align: 'left' },
+          { text: row.qty.toLocaleString(), align: 'right' },
+          { text: row.note, align: 'left' }
+        ], y, { fontSize: 8.8 });
+      }
+      for (let i = 0; i < emptyDetailCount; i++) {
+        if (y + 9 > pageBottom) break;
+        y += drawTableRow(detCols, [
+          { text: '' }, { text: '' }, { text: '' }, { text: '' }
+        ], y, { fontSize: 8.8 });
+      }
+
+      return pdf;
+    }
+
+    document.getElementById('tsDownloadPdfBtn').onclick = async () => {
+      const btn = document.getElementById('tsDownloadPdfBtn');
+      const sheet = document.getElementById('tsSheetPaper');
+      if (!sheet) return;
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('⚠️ PDF 라이브러리를 불러오지 못했습니다. 인쇄(PDF로 저장)를 이용해 주세요.');
+        return;
+      }
+
+      const origLabel = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = window.__koreanPdfFontCache ? '⏳ 벡터 PDF 생성 중...' : '⏳ 고화질 폰트 준비 중...';
+
+      const safeName = (recipientName || '거래처').replace(/[\\/:*?"<>|]/g, '_');
+      const safePeriod = (periodEnd || todayISO()).replace(/[^0-9-]/g, '');
+      const filename = `거래명세표_${safeName}_${safePeriod}.pdf`;
+
+      try {
+        const fonts = await loadKoreanPdfFonts();
+        const pdf = buildVectorStatementPdf(fonts);
+        pdf.save(filename);
+        showToast('✅ 고화질 벡터 PDF 파일이 저장되었습니다.');
+      } catch (vecErr) {
+        // 오프라인 등으로 폰트 다운로드 실패 시 고해상도 이미지 PDF로 자동 폴백
+        try {
+          if (typeof window.html2canvas !== 'function') throw vecErr;
+          const clone = sheet.cloneNode(true);
+          clone.style.position = 'fixed';
+          clone.style.left = '-99999px';
+          clone.style.top = '0';
+          clone.style.width = '794px';
+          clone.querySelectorAll('.ts-cell').forEach(cell => {
+            cell.style.paddingTop = '6px';
+            cell.style.paddingBottom = '12px';
+          });
+          document.body.appendChild(clone);
+          const canvas = await window.html2canvas(clone, {
+            scale: 4,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            width: 794,
+            windowWidth: 794
+          });
+          document.body.removeChild(clone);
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF('p', 'mm', 'a4');
+          const imgWidth = 210;
+          const pageHeight = 297;
+          const imgHeight = (canvas.height * imgWidth) / canvas.width;
+          const imgData = canvas.toDataURL('image/png');
+          let heightLeft = imgHeight;
+          let position = 0;
+          pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+          heightLeft -= pageHeight;
+          while (heightLeft > 1) {
+            position -= pageHeight;
+            pdf.addPage();
+            pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+            heightLeft -= pageHeight;
+          }
+          pdf.save(filename);
+          showToast('✅ 거래명세표 PDF 파일이 저장되었습니다.');
+        } catch (err) {
+          showToast('⚠️ PDF 생성 중 오류가 발생했습니다. 인쇄 버튼을 이용해 주세요.');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerText = origLabel;
+      }
+    };
   }
 
   function renderUnpaidView() {
@@ -5890,14 +6675,21 @@
           </div>
         </div>
 
-        <!-- 섹션 E: 상호명(대리점명) 변경 (화면 최하단) -->
+        <!-- 섹션 E: 상호명 및 거래명세표 공급자 정보 (화면 최하단) -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="text-[11px] font-bold text-slate-400">현재 적용된 대리점 상호</div>
+            <div class="text-[11px] font-bold text-slate-400">대리점 상호 · 거래명세표 공급자 정보</div>
             <div class="text-sm font-extrabold text-slate-900 truncate mt-0.5">${escapeHtml(getCompanyName())}</div>
+            <div class="text-[11px] text-slate-500 truncate mt-0.5">
+              ${(() => {
+                const sup = getSupplierInfo();
+                const parts = [sup.bizNo, sup.ceo].filter(Boolean);
+                return parts.length ? `📄 명세표: ${escapeHtml(sup.name)} (${escapeHtml(parts.join(' · '))})` : '📄 거래명세표 공급자 정보(사업자번호·대표 등)를 입력하세요';
+              })()}
+            </div>
           </div>
           <button type="button" onclick="openChangeCompanyNameModal()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-extrabold shrink-0 active:scale-95 transition">
-            🏢 상호 변경
+            🏢 상호·공급자
           </button>
         </div>
       </div>
@@ -6224,6 +7016,10 @@
             <span class="w-6 h-6 rounded-full bg-slate-700 text-white text-[11px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
             <input data-i="${idx}" data-f="name" class="flex-1 min-w-0 border border-slate-300 px-3 py-1.5 rounded-xl text-sm font-extrabold ${it.lock ? 'text-slate-500 bg-slate-100' : 'bg-white text-slate-900'}" value="${escapeHtml(it.name)}" ${it.lock ? 'disabled' : ''} placeholder="품목명" />
           </div>
+          <div class="bg-white border border-indigo-200 rounded-xl px-2.5 py-1.5 flex items-center gap-2">
+            <span class="text-[10px] font-extrabold text-indigo-700 shrink-0">📄 명세표 품명</span>
+            <input data-i="${idx}" data-f="sName" type="text" class="flex-1 min-w-0 text-xs font-bold text-slate-800 outline-none bg-transparent" value="${escapeHtml(it.statementName || '')}" placeholder="미입력 시 '${escapeHtml(it.name)}' 출력" />
+          </div>
           <div class="flex items-center justify-between gap-2">
             <button type="button" data-pin="${idx}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border whitespace-nowrap ${isPinned ? 'bg-amber-400 text-amber-950 border-amber-500' : 'bg-white text-slate-600 border-slate-300'}">
               ${isPinned ? '⭐ 기본표시' : '☆ 기타접기'}
@@ -6303,9 +7099,13 @@
           const i = Number(inp.dataset.i);
           const f = inp.dataset.f;
           if (f === 'name') state.items[i].name = inp.value;
+          if (f === 'sName') state.items[i].statementName = inp.value;
           if (f === 'm') state.items[i].myeongseong = num(inp.value);
           if (f === 'e') state.items[i].eumbong = num(inp.value);
         };
+        if (inp.dataset.f === 'sName') {
+          inp.addEventListener('blur', () => saveJSON(KEYS.items, state.items));
+        }
       });
     }
     drawItems();
@@ -6353,46 +7153,87 @@
   }
 
   function openChangeCompanyNameModal() {
+    const rawSup = (state.supplierInfo && typeof state.supplierInfo === 'object') ? state.supplierInfo : {};
     openCustomModal(`
-      <div class="bg-white rounded-2xl p-5 w-full max-w-sm shadow-2xl border border-slate-200 space-y-3.5">
+      <div class="bg-white rounded-2xl p-5 w-full max-w-md shadow-2xl border border-slate-200 space-y-3.5 max-h-[92vh] overflow-y-auto">
         <div class="flex items-center justify-between">
-          <div class="text-base font-extrabold text-slate-900">🏢 대리점 상호 변경</div>
+          <div class="text-base font-extrabold text-slate-900">🏢 상호 · 공급자 정보 설정</div>
           <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-extrabold">✕</button>
         </div>
-        <div class="text-xs text-slate-500 leading-relaxed">
-          입력하신 상호명은 앱 첫 화면 상단, 시작 화면, 거래처 안내문 복사 문구에 자동 반영됩니다.
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+          <div class="text-xs font-extrabold text-slate-800">📱 앱 화면 표시용 상호</div>
+          <div class="text-[11px] text-slate-500">앱 상단, 시작 화면, 카톡 안내문에 표시됩니다.</div>
+          <input id="cnInput" type="text" value="${escapeHtml(getCompanyName())}" placeholder="예: (주) 신성에프앤디" class="w-full border border-slate-300 px-3 py-2 rounded-xl text-sm font-extrabold bg-white focus:border-indigo-500 outline-none" />
         </div>
-        <div>
-          <label class="text-[11px] font-bold text-slate-600 block mb-1">상호명</label>
-          <input id="cnInput" type="text" value="${escapeHtml(getCompanyName())}" placeholder="예: (주) 신성에프앤디" class="w-full border border-slate-300 px-3.5 py-2.5 rounded-xl text-sm font-extrabold bg-slate-50 focus:bg-white focus:border-indigo-500 outline-none" />
+
+        <div class="bg-indigo-50/50 border border-indigo-200 rounded-xl p-3 space-y-2.5">
+          <div>
+            <div class="text-xs font-extrabold text-indigo-900">📄 거래명세표 공급자 정보</div>
+            <div class="text-[11px] text-indigo-700/80">거래명세표 PDF 우측 '공급자' 칸에 자동 출력됩니다.</div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] font-bold text-slate-600 block mb-0.5">공급자 상호 (명세표용)</label>
+              <input id="supName" type="text" value="${escapeHtml(rawSup.name || '')}" placeholder="예: (주)신성에프앤디 (미입력 시 위 상호 사용)" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600 block mb-0.5">사업자번호</label>
+              <input id="supBizNo" type="text" value="${escapeHtml(rawSup.bizNo || '')}" placeholder="예: 312-86-10860" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600 block mb-0.5">대표</label>
+              <input id="supCeo" type="text" value="${escapeHtml(rawSup.ceo || '')}" placeholder="예: 이원영" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600 block mb-0.5">전화</label>
+              <input id="supPhone" type="tel" value="${escapeHtml(rawSup.phone || '')}" placeholder="예: 041-579-9555" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-0.5">이메일</label>
+            <input id="supEmail" type="email" value="${escapeHtml(rawSup.email || '')}" placeholder="예: lwy1st@gmail.com" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+          </div>
+
+          <div>
+            <label class="text-[11px] font-bold text-slate-600 block mb-0.5">주소</label>
+            <input id="supAddr" type="text" value="${escapeHtml(rawSup.addr || '')}" placeholder="예: 천안시 동남구 신방남부길 85" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+          </div>
         </div>
+
         <div class="grid grid-cols-3 gap-2 pt-1">
           <button type="button" onclick="closeCustomModal()" class="py-3 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm">취소</button>
-          <button type="button" id="cnSaveBtn" class="col-span-2 py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow active:scale-95">상호 저장</button>
+          <button type="button" id="cnSaveBtn" class="col-span-2 py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow active:scale-95">저장하기</button>
         </div>
       </div>
     `);
 
     const inp = document.getElementById('cnInput');
-    setTimeout(() => { inp.focus(); inp.select(); }, 50);
 
-    const saveName = () => {
-      const next = (inp.value || '').trim() || DEFAULT_COMPANY_NAME;
-      state.companyName = next;
-      localStorage.setItem(KEYS.companyName, next);
+    const saveSupplierAndName = () => {
+      const nextName = (inp.value || '').trim() || DEFAULT_COMPANY_NAME;
+      state.companyName = nextName;
+      localStorage.setItem(KEYS.companyName, nextName);
       applyCompanyBranding();
+
+      state.supplierInfo = {
+        name: (document.getElementById('supName')?.value || '').trim(),
+        bizNo: (document.getElementById('supBizNo')?.value || '').trim(),
+        ceo: (document.getElementById('supCeo')?.value || '').trim(),
+        phone: (document.getElementById('supPhone')?.value || '').trim(),
+        email: (document.getElementById('supEmail')?.value || '').trim(),
+        addr: (document.getElementById('supAddr')?.value || '').trim()
+      };
+      saveJSON(KEYS.supplierInfo, state.supplierInfo);
+
       closeCustomModal();
-      showToast(`🏢 상호명이 '${next}'(으)로 변경되었습니다.`);
+      showToast('✅ 상호 및 거래명세표 공급자 정보가 저장되었습니다.');
       renderSettingsTab();
     };
 
-    document.getElementById('cnSaveBtn').onclick = saveName;
-    inp.onkeydown = (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        saveName();
-      }
-    };
+    document.getElementById('cnSaveBtn').onclick = saveSupplierAndName;
   }
 
   function toggleSoundSetting() {
@@ -6420,6 +7261,7 @@
       schemaVersion: 'shinsung-unified-v2',
       exportedAt: new Date().toISOString(),
       companyName: getCompanyName(),
+      supplierInfo: state.supplierInfo,
       clients: state.clients,
       io: {
         items: state.items,
@@ -6496,6 +7338,17 @@
       state.companyName = String(data.companyName).trim() || DEFAULT_COMPANY_NAME;
       localStorage.setItem(KEYS.companyName, state.companyName);
       applyCompanyBranding();
+    }
+    if (data.supplierInfo && typeof data.supplierInfo === 'object') {
+      state.supplierInfo = {
+        name: String(data.supplierInfo.name || '').trim(),
+        bizNo: String(data.supplierInfo.bizNo || '').trim(),
+        ceo: String(data.supplierInfo.ceo || '').trim(),
+        phone: String(data.supplierInfo.phone || '').trim(),
+        email: String(data.supplierInfo.email || '').trim(),
+        addr: String(data.supplierInfo.addr || '').trim()
+      };
+      saveJSON(KEYS.supplierInfo, state.supplierInfo);
     }
     if (Array.isArray(data.clients)) {
       state.clients = data.clients;
@@ -6656,6 +7509,7 @@
       onConfirm: () => {
         Object.values(KEYS).forEach(k => localStorage.removeItem(k));
         state.companyName = DEFAULT_COMPANY_NAME;
+        state.supplierInfo = { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '' };
         applyCompanyBranding();
         state.clients = [];
         state.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
