@@ -2053,6 +2053,9 @@
       badge: 'PRO',
       showBack: false,
       rightHtml: `
+        <button type="button" onclick="openQuotationBuilderModal()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-extrabold shadow-sm active:scale-95 transition">
+          📄 견적서
+        </button>
         <button type="button" onclick="exportClientsCSV()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold active:scale-95 transition">
           📊 엑셀
         </button>
@@ -5419,6 +5422,819 @@
     renderStatementContent();
   }
 
+  async function loadKoreanPdfFonts() {
+    if (window.__koreanPdfFontCache) return window.__koreanPdfFontCache;
+    const toBase64 = (buffer) => {
+      const bytes = new Uint8Array(buffer);
+      const chunks = [];
+      const chunkSize = 8192;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
+      }
+      return btoa(chunks.join(''));
+    };
+    const fetchWithMirror = async (urls) => {
+      for (const u of urls) {
+        try {
+          const res = await fetch(u, { mode: 'cors' });
+          if (res.ok) return await res.arrayBuffer();
+        } catch (e) {}
+      }
+      throw new Error('Font fetch failed');
+    };
+    const [regBuf, boldBuf] = await Promise.all([
+      fetchWithMirror([
+        'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Regular.ttf',
+        'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf'
+      ]),
+      fetchWithMirror([
+        'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Bold.ttf',
+        'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Bold.ttf'
+      ])
+    ]);
+    window.__koreanPdfFontCache = {
+      regular: toBase64(regBuf),
+      bold: toBase64(boldBuf)
+    };
+    return window.__koreanPdfFontCache;
+  }
+
+  function openQuotationBuilderModal(initialData = null) {
+    let recipient = initialData ? initialData.recipient : '';
+    let quoteDate = initialData ? initialData.quoteDate : todayISO();
+    let vatMode = initialData ? initialData.vatMode : 'exclusive'; // 'exclusive' (부가세 별도) | 'inclusive' (부가세 포함)
+    let noteText = initialData ? (initialData.note || '') : '';
+    let rows = initialData && Array.isArray(initialData.rows)
+      ? initialData.rows.map(r => ({ ...r }))
+      : [];
+
+    const calcRow = (r) => {
+      const q = Math.max(0, num(r.qty));
+      const p = Math.max(0, num(r.unitPrice));
+      if (vatMode === 'inclusive') {
+        const total = q * p;
+        const supply = Math.round(total / 1.1);
+        const vat = total - supply;
+        const supplyUnit = Math.round(p / 1.1);
+        return { qty: q, unitPrice: supplyUnit, supply, vat, total };
+      } else {
+        const supply = q * p;
+        const vat = Math.round(supply * 0.1);
+        const total = supply + vat;
+        return { qty: q, unitPrice: p, supply, vat, total };
+      }
+    };
+
+    function renderBuilder() {
+      const quickChipsHtml = state.items.map((it, idx) => {
+        const disp = getItemStatementName(it.name);
+        return `
+          <button type="button" data-qt-add-item="${idx}" class="qt-quick-chip px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-extrabold active:scale-95 transition">
+            + ${escapeHtml(disp)}
+          </button>
+        `;
+      }).join('');
+
+      openCustomModal(`
+        <div class="bg-white rounded-2xl p-4 w-full max-w-lg shadow-2xl border border-slate-200 space-y-3 max-h-[93vh] flex flex-col">
+          <div class="flex items-center justify-between shrink-0">
+            <div>
+              <div class="text-base font-extrabold text-indigo-900">📄 견적서 작성</div>
+              <div class="text-[11px] text-slate-500">받는곳 상호와 품목을 입력하면 고화질 벡터 PDF 견적서가 생성됩니다.</div>
+            </div>
+            <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-extrabold shrink-0">✕</button>
+          </div>
+
+          <div class="overflow-y-auto flex-1 space-y-3 pr-0.5">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div class="sm:col-span-7">
+                <label class="text-[11px] font-extrabold text-slate-700 block mb-1">받는곳 상호 * (자동으로 '귀중' 표기)</label>
+                <input id="qtRecipientInp" type="text" value="${escapeHtml(recipient)}" placeholder="예: 주식회사 승일" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-extrabold outline-none focus:border-indigo-500" />
+              </div>
+              <div class="sm:col-span-5">
+                <label class="text-[11px] font-extrabold text-slate-700 block mb-1">견적 날짜</label>
+                <input id="qtDateInp" type="date" value="${escapeHtml(quoteDate)}" class="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-extrabold outline-none focus:border-indigo-500" />
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold text-slate-800">⚡ 명세표용 품목 빠른 추가</span>
+                <div class="inline-flex bg-rose-50 p-0.5 rounded-lg border border-rose-200">
+                  <button type="button" id="qtVatExclBtn" class="px-2 py-1 rounded-md text-[10px] font-extrabold transition ${vatMode === 'exclusive' ? 'bg-rose-600 text-white shadow-sm' : 'text-rose-700'}">단가 VAT별도</button>
+                  <button type="button" id="qtVatInclBtn" class="px-2 py-1 rounded-md text-[10px] font-extrabold transition ${vatMode === 'inclusive' ? 'bg-rose-600 text-white shadow-sm' : 'text-rose-700'}">단가 VAT포함</button>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${quickChipsHtml}
+                <button type="button" id="qtAddCustomRowBtn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-extrabold active:scale-95 transition">＋ 직접 입력 행</button>
+              </div>
+            </div>
+
+            <div id="qtRowsWrap" class="space-y-2"></div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1">
+              <label class="text-[11px] font-extrabold text-slate-700 block">📝 비고 (선택 · 견적서 하단 표시)</label>
+              <textarea id="qtNoteInp" rows="2" placeholder="예: 냉온수기 설치비 무료, 월 납품 조건 협의 등" class="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium outline-none focus:border-indigo-500 resize-none">${escapeHtml(noteText)}</textarea>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 text-white rounded-xl px-3.5 py-2.5 flex items-center justify-between shrink-0">
+            <div>
+              <div class="text-[10px] text-slate-300 font-bold">견적 총 합계 (VAT 포함)</div>
+              <div id="qtLiveSub" class="text-[11px] text-slate-400">공급가액 0원 · 부가세 0원</div>
+            </div>
+            <div id="qtLiveTotal" class="text-lg font-extrabold text-emerald-400">0원</div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 shrink-0">
+            <button type="button" onclick="closeCustomModal()" class="py-3 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm">취소</button>
+            <button type="button" id="qtPreviewBtn" class="col-span-2 py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow active:scale-95 transition">📄 견적서 미리보기 · PDF</button>
+          </div>
+        </div>
+      `);
+
+      const recInp = document.getElementById('qtRecipientInp');
+      const dateInp = document.getElementById('qtDateInp');
+      const noteInp = document.getElementById('qtNoteInp');
+      recInp.addEventListener('input', () => { recipient = recInp.value; });
+      dateInp.addEventListener('change', () => { quoteDate = dateInp.value || todayISO(); });
+      if (noteInp) noteInp.addEventListener('input', () => { noteText = noteInp.value; });
+
+      document.getElementById('qtVatExclBtn').onclick = () => {
+        vatMode = 'exclusive';
+        renderBuilder();
+      };
+      document.getElementById('qtVatInclBtn').onclick = () => {
+        vatMode = 'inclusive';
+        renderBuilder();
+      };
+
+      document.querySelectorAll('.qt-quick-chip').forEach(btn => {
+        btn.onclick = () => {
+          const it = state.items[Number(btn.dataset.qtAddItem)];
+          if (!it) return;
+          rows.push({ name: getItemStatementName(it.name), qty: 1, unitPrice: '' });
+          drawRows();
+          setTimeout(() => {
+            const pInputs = document.querySelectorAll('.qt-row-price');
+            const lastP = pInputs[pInputs.length - 1];
+            if (lastP) lastP.focus();
+          }, 30);
+        };
+      });
+
+      document.getElementById('qtAddCustomRowBtn').onclick = () => {
+        rows.push({ name: '', qty: 1, unitPrice: '' });
+        drawRows();
+        setTimeout(() => {
+          const nInputs = document.querySelectorAll('.qt-row-name');
+          const lastN = nInputs[nInputs.length - 1];
+          if (lastN) lastN.focus();
+        }, 30);
+      };
+
+      function updateTotalsUI() {
+        let sumSupply = 0;
+        let sumVat = 0;
+        let sumTotal = 0;
+        rows.forEach((r, idx) => {
+          const c = calcRow(r);
+          sumSupply += c.supply;
+          sumVat += c.vat;
+          sumTotal += c.total;
+          const rowSumEl = document.getElementById(`qtRowSum_${idx}`);
+          if (rowSumEl) rowSumEl.innerText = money(c.total);
+        });
+        const liveTot = document.getElementById('qtLiveTotal');
+        const liveSub = document.getElementById('qtLiveSub');
+        if (liveTot) liveTot.innerText = money(sumTotal);
+        if (liveSub) liveSub.innerText = `공급가액 ${money(sumSupply)} · 부가세 ${money(sumVat)}`;
+      }
+
+      function drawRows() {
+        const wrap = document.getElementById('qtRowsWrap');
+        if (!wrap) return;
+        if (rows.length === 0) {
+          wrap.innerHTML = `
+            <div class="bg-slate-50 border border-dashed border-slate-300 rounded-xl py-6 px-3 text-center text-xs text-slate-400">
+              위 품목 버튼을 눌러 견적 항목을 추가하세요.<br/>(냉온수기 임대/판매 등은 <b>＋ 직접 입력 행</b> 사용)
+            </div>
+          `;
+          updateTotalsUI();
+          return;
+        }
+
+        wrap.innerHTML = rows.map((r, idx) => `
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2">
+            <div class="flex items-center gap-1.5">
+              <span class="w-5 h-5 rounded-full bg-slate-700 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <input data-qt-idx="${idx}" type="text" value="${escapeHtml(r.name)}" placeholder="상품명 (예: 냉온수기 임대)" class="qt-row-name flex-1 min-w-0 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-extrabold outline-none focus:border-indigo-500" />
+              <button type="button" data-qt-del="${idx}" class="qt-row-del w-7 h-7 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 font-extrabold text-xs shrink-0 active:scale-90">✕</button>
+            </div>
+            <div class="grid grid-cols-12 gap-1.5 items-center">
+              <div class="col-span-4">
+                <label class="text-[10px] font-bold text-slate-500 block mb-0.5">수량</label>
+                <input data-qt-idx="${idx}" type="number" inputmode="numeric" value="${r.qty}" class="qt-row-qty w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-right text-xs font-extrabold outline-none focus:border-indigo-500" />
+              </div>
+              <div class="col-span-5">
+                <label class="text-[10px] font-bold text-slate-500 block mb-0.5">단가 (${vatMode === 'exclusive' ? 'VAT별도' : 'VAT포함'})</label>
+                <input data-qt-idx="${idx}" type="number" inputmode="numeric" value="${r.unitPrice}" placeholder="0" class="qt-row-price w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-right text-xs font-extrabold outline-none focus:border-indigo-500" />
+              </div>
+              <div class="col-span-3 text-right pt-3">
+                <span id="qtRowSum_${idx}" class="text-xs font-extrabold text-indigo-700">0원</span>
+              </div>
+            </div>
+          </div>
+        `).join('');
+
+        wrap.querySelectorAll('.qt-row-name').forEach(inp => {
+          inp.oninput = () => { rows[Number(inp.dataset.qtIdx)].name = inp.value; };
+        });
+        wrap.querySelectorAll('.qt-row-qty').forEach(inp => {
+          bindAutoSelectInput(inp);
+          inp.oninput = () => {
+            rows[Number(inp.dataset.qtIdx)].qty = inp.value;
+            updateTotalsUI();
+          };
+        });
+        wrap.querySelectorAll('.qt-row-price').forEach(inp => {
+          bindAutoSelectInput(inp);
+          inp.oninput = () => {
+            rows[Number(inp.dataset.qtIdx)].unitPrice = inp.value;
+            updateTotalsUI();
+          };
+        });
+        wrap.querySelectorAll('.qt-row-del').forEach(btn => {
+          btn.onclick = () => {
+            rows.splice(Number(btn.dataset.qtDel), 1);
+            drawRows();
+          };
+        });
+
+        updateTotalsUI();
+      }
+
+      document.getElementById('qtPreviewBtn').onclick = () => {
+        const cleanRecipient = (recInp.value || '').trim();
+        if (!cleanRecipient) {
+          showToast('⚠️ 받는곳 상호를 입력해 주세요.');
+          recInp.focus();
+          return;
+        }
+        const validRows = rows.filter(r => (r.name || '').trim() && num(r.qty) > 0);
+        if (validRows.length === 0) {
+          showToast('⚠️ 견적서에 넣을 품목과 수량을 1개 이상 입력해 주세요.');
+          return;
+        }
+        openQuotationPdfModal({
+          recipient: cleanRecipient,
+          quoteDate: dateInp.value || todayISO(),
+          vatMode,
+          note: (noteInp?.value || '').trim(),
+          rawRows: rows,
+          computedRows: validRows.map(r => ({
+            name: r.name.trim(),
+            ...calcRow(r)
+          }))
+        });
+      };
+
+      drawRows();
+      if (!recipient) setTimeout(() => recInp.focus(), 60);
+    }
+
+    renderBuilder();
+  }
+
+  function openQuotationPdfModal({ recipient, quoteDate, vatMode, note = '', rawRows, computedRows }) {
+    let recipientText = recipient;
+    const noteText = (note || '').trim();
+    const dObj = parseISO(quoteDate);
+    const quoteDateKo = `${dObj.getFullYear()}년 ${dObj.getMonth() + 1}월 ${dObj.getDate()}일`;
+    const supplier = getSupplierInfo();
+    const footerGuideText = '영업안내 : 냉.온수기 판매, 임대 / 먹는샘물 18.9L, 2.0L PET, 500ml PET, 330ml PET, 종이컵, 커피, 각종 소모품';
+
+    const grandSupply = computedRows.reduce((a, x) => a + x.supply, 0);
+    const grandVat = computedRows.reduce((a, x) => a + x.vat, 0);
+    const grandTotal = computedRows.reduce((a, x) => a + x.total, 0);
+    const koreanTotal = numberToKoreanMoney(grandTotal);
+
+    const minRows = 7;
+    const emptyRowCount = Math.max(0, minRows - computedRows.length);
+
+    function buildQuotationSheetHtml() {
+      const tdBase = 'border:1px solid #334155; padding:9px 10px; vertical-align:middle; line-height:1.25;';
+      const rowsHtml = computedRows.map(row => `
+        <tr>
+          <td class="ts-cell" style="${tdBase} text-align:left;">${escapeHtml(row.name)}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.qty.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.unitPrice.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.supply.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.vat.toLocaleString()}</td>
+          <td class="ts-cell" style="${tdBase} text-align:right;">${row.total.toLocaleString()}</td>
+        </tr>
+      `).join('') + Array.from({ length: emptyRowCount }).map(() => `
+        <tr>
+          <td class="ts-cell" style="${tdBase} height:36px;">&nbsp;</td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+          <td class="ts-cell" style="${tdBase}"></td>
+        </tr>
+      `).join('');
+
+      return `
+        <div id="tsSheetPaper" style="width:794px; min-height:1122px; background:#ffffff; color:#111827; padding:54px 54px 50px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4; display:flex; flex-direction:column;">
+          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:12px; text-indent:12px; margin-bottom:28px; color:#0f172a;">견적서</div>
+
+          <div style="display:flex; gap:14px; margin-bottom:22px;">
+            <div style="flex:1; padding:10px 6px; display:flex; flex-direction:column; justify-content:space-between; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:13.5px; font-weight:600; color:#334155;">${escapeHtml(quoteDateKo)}</div>
+              <div style="font-size:16px; font-weight:800; color:#0f172a; margin:14px 0;">
+                <span id="qtRecipientDisplay">${escapeHtml(recipientText)}</span> <span style="font-weight:700;">귀중</span>
+              </div>
+              <div style="font-size:13px; font-weight:500; color:#1e293b;">귀사에 견적 하게 됨을 기쁘게 생각합니다.</div>
+            </div>
+
+            <div style="flex:1; border:1px solid #1e293b; border-radius:8px; padding:11px 15px; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; margin-bottom:8px; color:#0f172a;">공급자</div>
+              <table style="width:100%; border-collapse:collapse; font-size:12.5px; line-height:1.55;">
+                <tr>
+                  <td style="width:76px; color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">상호</td>
+                  <td style="color:#0f172a; font-weight:700; padding:1.5px 0;">${escapeHtml(supplier.name)}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">사업자번호</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.bizNo || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">대표</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.ceo || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">전화</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.phone || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">이메일</td>
+                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.email || '-')}</td>
+                </tr>
+                <tr>
+                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">주소</td>
+                  <td style="color:#0f172a; padding:1.5px 0; word-break:keep-all;">${escapeHtml(supplier.addr || '-')}</td>
+                </tr>
+              </table>
+            </div>
+          </div>
+
+          <div style="border:1px solid #1e293b; border-radius:8px; padding:13px 16px; text-align:center; margin-bottom:26px;">
+            <div style="font-size:13.5px; font-weight:800; color:#334155; margin-bottom:8px;">총 합계 금액</div>
+            <div style="font-size:13.5px; color:#0f172a; line-height:1.5;">
+              <span style="font-size:14.5px; font-weight:700;">일금</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 4px;">${escapeHtml(koreanTotal)}원정</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 6px;">₩ ${grandTotal.toLocaleString()}</span>
+              <span style="font-size:13px; color:#334155; font-weight:600;">/ 공급가액 : ${grandSupply.toLocaleString()} &nbsp; 부가세 : ${grandVat.toLocaleString()}</span>
+            </div>
+          </div>
+
+          <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:24px;">
+            <thead>
+              <tr style="background:#e2e8f0;">
+                <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:34%;">상품명</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">수량</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">단가</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:15%; white-space:nowrap;">공급가액</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:13%; white-space:nowrap;">부가세</th>
+                <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:16%; white-space:nowrap;">합계금액</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+              <tr style="font-weight:800; background:#f8fafc;">
+                <td colspan="3" class="ts-cell" style="${tdBase} text-align:left;">합계</td>
+                <td class="ts-cell" style="${tdBase} text-align:right;">${grandSupply.toLocaleString()}</td>
+                <td class="ts-cell" style="${tdBase} text-align:right;">${grandVat.toLocaleString()}</td>
+                <td class="ts-cell" style="${tdBase} text-align:right;">${grandTotal.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="border:1px solid #1e293b; border-radius:8px; padding:11px 16px; min-height:76px; box-sizing:border-box; margin-bottom:20px;">
+            <div style="font-size:13px; font-weight:800; color:#334155; margin-bottom:6px;">비고</div>
+            <div style="font-size:12.5px; color:#0f172a; white-space:pre-wrap; line-height:1.5;">${escapeHtml(noteText)}</div>
+          </div>
+
+          <div style="margin-top:auto; padding-top:20px; border-top:1px solid #cbd5e1; text-align:center; font-size:11.5px; font-weight:600; color:#334155; line-height:1.5;">
+            ${escapeHtml(footerGuideText)}
+          </div>
+        </div>
+      `;
+    }
+
+    function buildVectorQuotationPdf(fonts) {
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
+      pdf.addFileToVFS('NanumGothic-Regular.ttf', fonts.regular);
+      pdf.addFont('NanumGothic-Regular.ttf', 'NanumGothic', 'normal');
+      pdf.addFileToVFS('NanumGothic-Bold.ttf', fonts.bold);
+      pdf.addFont('NanumGothic-Bold.ttf', 'NanumGothic', 'bold');
+
+      const marginX = 15;
+      const contentW = 180;
+      const pageBottom = 268;
+      let y = 20;
+
+      // 1. 제목 (견 적 서)
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(22);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('견  적  서', 105, y, { align: 'center' });
+      y += 12;
+
+      // 2. 좌측(테두리 없음: 날짜 / OOO 귀중 / 인사말) + 우측(공급자 둥근 박스)
+      const gap = 4;
+      const boxW = (contentW - gap) / 2;
+      const leftX = marginX;
+      const rightX = marginX + boxW + gap;
+
+      const supRows = [
+        ['상호', supplier.name || '-'],
+        ['사업자번호', supplier.bizNo || '-'],
+        ['대표', supplier.ceo || '-'],
+        ['전화', supplier.phone || '-'],
+        ['이메일', supplier.email || '-'],
+        ['주소', supplier.addr || '-']
+      ];
+
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(8.8);
+      const valMaxW = boxW - 26;
+      const preparedSupRows = supRows.map(([k, v]) => ({
+        k,
+        lines: pdf.splitTextToSize(String(v), valMaxW)
+      }));
+      const supLinesCount = preparedSupRows.reduce((acc, r) => acc + Math.max(1, r.lines.length), 0);
+      const boxH = Math.max(41, 13 + supLinesCount * 4.5 + 3);
+
+      // 좌측 빈 공간 영역
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(51, 65, 85);
+      pdf.text(quoteDateKo, leftX + 1, y + 7);
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(12);
+      pdf.setTextColor(15, 23, 42);
+      const recLines = pdf.splitTextToSize(`${recipientText || ''} 귀중`, boxW - 4);
+      const recMidY = y + boxH / 2 - ((recLines.length - 1) * 5.2) / 2 + 1;
+      recLines.forEach((ln, i) => {
+        pdf.text(ln, leftX + 1, recMidY + i * 5.2);
+      });
+
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(9.2);
+      pdf.setTextColor(30, 41, 59);
+      pdf.text('귀사에 견적 하게 됨을 기쁘게 생각합니다.', leftX + 1, y + boxH - 3.5);
+
+      // 우측 공급자 둥근 박스
+      pdf.setDrawColor(30, 41, 59);
+      pdf.setLineWidth(0.35);
+      pdf.roundedRect(rightX, y, boxW, boxH, 2.2, 2.2, 'S');
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('공급자', rightX + 4, y + 7);
+
+      let sy = y + 13.5;
+      preparedSupRows.forEach((r, idx) => {
+        pdf.setFont('NanumGothic', 'bold');
+        pdf.setFontSize(8.6);
+        pdf.setTextColor(71, 85, 105);
+        pdf.text(r.k, rightX + 4, sy);
+
+        pdf.setFont('NanumGothic', idx === 0 ? 'bold' : 'normal');
+        pdf.setFontSize(8.8);
+        pdf.setTextColor(15, 23, 42);
+        r.lines.forEach((ln, li) => {
+          pdf.text(ln, rightX + 23, sy + li * 4.3);
+        });
+        sy += Math.max(1, r.lines.length) * 4.5;
+      });
+
+      y += boxH + 6;
+
+      // 3. 총 합계 금액 둥근 박스
+      const totalBoxH = 19.5;
+      pdf.setDrawColor(30, 41, 59);
+      pdf.setLineWidth(0.35);
+      pdf.roundedRect(marginX, y, contentW, totalBoxH, 2.2, 2.2, 'S');
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10);
+      pdf.setTextColor(51, 65, 85);
+      pdf.text('총 합계 금액', 105, y + 6.5, { align: 'center' });
+
+      const part1 = '일금 ';
+      const part2 = `${koreanTotal}원정`;
+      const part3 = `₩ ${grandTotal.toLocaleString()}`;
+      const part4 = `  /  공급가액 : ${grandSupply.toLocaleString()}   부가세 : ${grandVat.toLocaleString()}`;
+
+      let scaleF = 1;
+      const measureTotalLine = (sf) => {
+        pdf.setFont('NanumGothic', 'bold'); pdf.setFontSize(10.5 * sf); const w1 = pdf.getTextWidth(part1);
+        pdf.setFont('NanumGothic', 'bold'); pdf.setFontSize(13 * sf); const w2 = pdf.getTextWidth(part2);
+        pdf.setFont('NanumGothic', 'bold'); pdf.setFontSize(13 * sf); const w3 = pdf.getTextWidth(part3);
+        pdf.setFont('NanumGothic', 'normal'); pdf.setFontSize(9.5 * sf); const w4 = pdf.getTextWidth(part4);
+        const sp = 3.2 * sf;
+        return { w1, w2, w3, w4, sp, totalW: w1 + w2 + sp + w3 + w4 };
+      };
+      let m = measureTotalLine(1);
+      if (m.totalW > contentW - 8) {
+        scaleF = (contentW - 8) / m.totalW;
+        m = measureTotalLine(scaleF);
+      }
+
+      let tx = 105 - m.totalW / 2;
+      const ty = y + 14.5;
+      pdf.setTextColor(15, 23, 42);
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5 * scaleF);
+      pdf.text(part1, tx, ty);
+      tx += m.w1;
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(13 * scaleF);
+      pdf.text(part2, tx, ty);
+      pdf.setDrawColor(15, 23, 42);
+      pdf.setLineWidth(0.35);
+      pdf.line(tx, ty + 1.2, tx + m.w2, ty + 1.2);
+      tx += m.w2 + m.sp;
+
+      pdf.text(part3, tx, ty);
+      pdf.line(tx, ty + 1.2, tx + m.w3, ty + 1.2);
+      tx += m.w3;
+
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(9.5 * scaleF);
+      pdf.setTextColor(51, 65, 85);
+      pdf.text(part4, tx, ty);
+
+      y += totalBoxH + 8;
+
+      // 4. 상품 표 (7줄 기본 + 합계 줄, 상세내역 없음)
+      const drawTableRow = (cols, cells, rowY, { bg = null, bold = false, fontSize = 9, minH = 9.2 } = {}) => {
+        pdf.setFont('NanumGothic', bold ? 'bold' : 'normal');
+        pdf.setFontSize(fontSize);
+
+        let cursor = 0;
+        const wrappedCells = cells.map((cell) => {
+          const span = cell.colspan || 1;
+          let w = 0;
+          for (let s = 0; s < span; s++) w += cols[cursor + s] || 0;
+          cursor += span;
+          const text = String(cell.text ?? '');
+          const lines = text ? pdf.splitTextToSize(text, Math.max(6, w - 4.5)) : [''];
+          return { ...cell, w, lines };
+        });
+
+        const maxLines = Math.max(1, ...wrappedCells.map(c => c.lines.length));
+        const rowH = Math.max(minH, maxLines * 4.4 + 4.4);
+
+        let cx = marginX;
+        for (const cell of wrappedCells) {
+          const cw = cell.w;
+          if (bg) {
+            pdf.setFillColor(bg[0], bg[1], bg[2]);
+            pdf.rect(cx, rowY, cw, rowH, 'F');
+          }
+          pdf.setDrawColor(51, 65, 85);
+          pdf.setLineWidth(0.25);
+          pdf.rect(cx, rowY, cw, rowH, 'S');
+
+          pdf.setTextColor(15, 23, 42);
+          pdf.setFont('NanumGothic', (bold || cell.bold) ? 'bold' : 'normal');
+          pdf.setFontSize(fontSize);
+
+          const textBlockH = (cell.lines.length - 1) * 4.4;
+          const midY = rowY + rowH / 2 - textBlockH / 2;
+          cell.lines.forEach((ln, li) => {
+            if (!ln) return;
+            const align = cell.align || 'left';
+            const textX = align === 'right' ? (cx + cw - 2.3) : (align === 'center' ? cx + cw / 2 : cx + 2.3);
+            pdf.text(ln, textX, midY + li * 4.4, { align, baseline: 'middle' });
+          });
+
+          cx += cw;
+        }
+        return rowH;
+      };
+
+      const cols = [
+        contentW * 0.34,
+        contentW * 0.11,
+        contentW * 0.11,
+        contentW * 0.15,
+        contentW * 0.13,
+        contentW * 0.16
+      ];
+
+      const drawHeader = () => {
+        y += drawTableRow(cols, [
+          { text: '상품명', align: 'left' },
+          { text: '수량', align: 'right' },
+          { text: '단가', align: 'right' },
+          { text: '공급가액', align: 'right' },
+          { text: '부가세', align: 'right' },
+          { text: '합계금액', align: 'right' }
+        ], y, { bg: [226, 232, 240], bold: true, fontSize: 9, minH: 9 });
+      };
+      drawHeader();
+
+      for (const row of computedRows) {
+        if (y + 12 > pageBottom) {
+          pdf.addPage();
+          y = 18;
+          drawHeader();
+        }
+        y += drawTableRow(cols, [
+          { text: row.name, align: 'left' },
+          { text: row.qty.toLocaleString(), align: 'right' },
+          { text: row.unitPrice.toLocaleString(), align: 'right' },
+          { text: row.supply.toLocaleString(), align: 'right' },
+          { text: row.vat.toLocaleString(), align: 'right' },
+          { text: row.total.toLocaleString(), align: 'right' }
+        ], y, { fontSize: 9 });
+      }
+      for (let i = 0; i < emptyRowCount; i++) {
+        y += drawTableRow(cols, [
+          { text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }
+        ], y, { fontSize: 9 });
+      }
+
+      if (y + 12 > pageBottom) {
+        pdf.addPage();
+        y = 18;
+      }
+      y += drawTableRow(cols, [
+        { text: '합계', align: 'left', colspan: 3 },
+        { text: grandSupply.toLocaleString(), align: 'right' },
+        { text: grandVat.toLocaleString(), align: 'right' },
+        { text: grandTotal.toLocaleString(), align: 'right' }
+      ], y, { bg: [248, 250, 252], bold: true, fontSize: 9.2 });
+
+      // 4-2. 비고 둥근 박스 (총 합계 금액 박스와 동일한 디자인·크기)
+      y += 6;
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(9);
+      const pdfNoteLines = noteText ? pdf.splitTextToSize(noteText, contentW - 8) : [];
+      const noteBoxH = Math.max(19.5, 10 + pdfNoteLines.length * 4.5 + 3);
+      if (y + noteBoxH > pageBottom) {
+        pdf.addPage();
+        y = 18;
+      }
+      pdf.setDrawColor(30, 41, 59);
+      pdf.setLineWidth(0.35);
+      pdf.roundedRect(marginX, y, contentW, noteBoxH, 2.2, 2.2, 'S');
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(51, 65, 85);
+      pdf.text('비고', marginX + 4, y + 6);
+
+      if (pdfNoteLines.length > 0) {
+        pdf.setFont('NanumGothic', 'normal');
+        pdf.setFontSize(9);
+        pdf.setTextColor(15, 23, 42);
+        pdfNoteLines.forEach((ln, idx) => {
+          pdf.text(ln, marginX + 4, y + 11.5 + idx * 4.5);
+        });
+      }
+      y += noteBoxH;
+
+      // 5. 최하단 영업안내 문구
+      const footerY = Math.max(y + 12, 274);
+      pdf.setDrawColor(203, 213, 225);
+      pdf.setLineWidth(0.3);
+      pdf.line(marginX, footerY - 5, marginX + contentW, footerY - 5);
+
+      pdf.setFont('NanumGothic', 'normal');
+      pdf.setFontSize(8.3);
+      pdf.setTextColor(51, 65, 85);
+      const guideLines = pdf.splitTextToSize(footerGuideText, contentW);
+      guideLines.forEach((ln, idx) => {
+        pdf.text(ln, 105, footerY + idx * 4.2, { align: 'center' });
+      });
+
+      return pdf;
+    }
+
+    openCustomModal(`
+      <div class="bg-white rounded-2xl p-4 w-full max-w-2xl shadow-2xl border border-slate-200 space-y-3 max-h-[94vh] flex flex-col">
+        <div class="flex items-center justify-between shrink-0">
+          <div>
+            <div class="text-base font-extrabold text-slate-900">📄 견적서 미리보기 · PDF 저장</div>
+            <div class="text-[11px] text-slate-500">고화질 벡터 PDF로 저장해 카톡·이메일에 바로 첨부할 수 있습니다.</div>
+          </div>
+          <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 font-extrabold shrink-0">✕</button>
+        </div>
+
+        <div class="flex-1 overflow-auto bg-slate-200/80 rounded-xl p-3 border border-slate-300">
+          <div class="mx-auto shadow-lg bg-white" style="width:794px;">
+            ${buildQuotationSheetHtml()}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-12 gap-2 pt-1 shrink-0">
+          <button type="button" id="qtBackEditBtn" class="col-span-3 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm">← 수정</button>
+          <button type="button" id="qtPrintBtn" class="col-span-3 py-3 rounded-xl bg-slate-700 text-white font-extrabold text-xs sm:text-sm active:scale-95 transition">🖨️ 인쇄</button>
+          <button type="button" id="qtDownloadPdfBtn" class="col-span-6 py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-xs sm:text-sm shadow active:scale-95 transition">📥 PDF 파일 저장</button>
+        </div>
+      </div>
+    `);
+
+    document.getElementById('qtBackEditBtn').onclick = () => {
+      openQuotationBuilderModal({ recipient: recipientText, quoteDate, vatMode, note: noteText, rows: rawRows });
+    };
+
+    document.getElementById('qtPrintBtn').onclick = () => {
+      const sheet = document.getElementById('tsSheetPaper');
+      if (!sheet) return;
+      let portal = document.getElementById('statementPrintPortal');
+      if (!portal) {
+        portal = document.createElement('div');
+        portal.id = 'statementPrintPortal';
+        portal.style.display = 'none';
+        document.body.appendChild(portal);
+      }
+      portal.innerHTML = sheet.outerHTML;
+      window.print();
+    };
+
+    document.getElementById('qtDownloadPdfBtn').onclick = async () => {
+      const btn = document.getElementById('qtDownloadPdfBtn');
+      const sheet = document.getElementById('tsSheetPaper');
+      if (!sheet) return;
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showToast('⚠️ PDF 라이브러리를 불러오지 못했습니다. 인쇄(PDF로 저장)를 이용해 주세요.');
+        return;
+      }
+
+      const origLabel = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = window.__koreanPdfFontCache ? '⏳ 벡터 PDF 생성 중...' : '⏳ 고화질 폰트 준비 중...';
+
+      const safeName = (recipientText || '고객').replace(/[\\/:*?"<>|]/g, '_');
+      const safeDate = (quoteDate || todayISO()).replace(/[^0-9-]/g, '');
+      const filename = `견적서_${safeName}_${safeDate}.pdf`;
+
+      try {
+        const fonts = await loadKoreanPdfFonts();
+        const pdf = buildVectorQuotationPdf(fonts);
+        pdf.save(filename);
+        showToast('✅ 고화질 벡터 견적서 PDF가 저장되었습니다.');
+      } catch (vecErr) {
+        try {
+          if (typeof window.html2canvas !== 'function') throw vecErr;
+          const clone = sheet.cloneNode(true);
+          clone.style.position = 'fixed';
+          clone.style.left = '-99999px';
+          clone.style.top = '0';
+          clone.style.width = '794px';
+          clone.querySelectorAll('.ts-cell').forEach(cell => {
+            cell.style.paddingTop = '6px';
+            cell.style.paddingBottom = '12px';
+          });
+          document.body.appendChild(clone);
+          const canvas = await window.html2canvas(clone, {
+            scale: 4,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            width: 794,
+            windowWidth: 794
+          });
+          document.body.removeChild(clone);
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF('p', 'mm', 'a4');
+          const imgWidth = 210;
+          const imgHeight = (canvas.height * imgWidth) / canvas.width;
+          pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, imgWidth, imgHeight);
+          pdf.save(filename);
+          showToast('✅ 견적서 PDF 파일이 저장되었습니다.');
+        } catch (err) {
+          showToast('⚠️ PDF 생성 중 오류가 발생했습니다. 인쇄 버튼을 이용해 주세요.');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.innerText = origLabel;
+      }
+    };
+  }
+
   function openTransactionStatementPdfModal({ client, fallbackName, periodStart, periodEnd, records }) {
     let recipientName = getClientStatementName(client, fallbackName);
     let periodText = `${periodStart} ~ ${periodEnd}`;
@@ -5666,43 +6482,6 @@
       portal.innerHTML = sheet.outerHTML;
       window.print();
     };
-
-    async function loadKoreanPdfFonts() {
-      if (window.__koreanPdfFontCache) return window.__koreanPdfFontCache;
-      const toBase64 = (buffer) => {
-        const bytes = new Uint8Array(buffer);
-        const chunks = [];
-        const chunkSize = 8192;
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize)));
-        }
-        return btoa(chunks.join(''));
-      };
-      const fetchWithMirror = async (urls) => {
-        for (const u of urls) {
-          try {
-            const res = await fetch(u, { mode: 'cors' });
-            if (res.ok) return await res.arrayBuffer();
-          } catch (e) {}
-        }
-        throw new Error('Font fetch failed');
-      };
-      const [regBuf, boldBuf] = await Promise.all([
-        fetchWithMirror([
-          'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Regular.ttf',
-          'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf'
-        ]),
-        fetchWithMirror([
-          'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/nanumgothic/NanumGothic-Bold.ttf',
-          'https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Bold.ttf'
-        ])
-      ]);
-      window.__koreanPdfFontCache = {
-        regular: toBase64(regBuf),
-        bold: toBase64(boldBuf)
-      };
-      return window.__koreanPdfFontCache;
-    }
 
     function buildVectorStatementPdf(fonts) {
       const { jsPDF } = window.jspdf;
