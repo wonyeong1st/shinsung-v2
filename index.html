@@ -13,6 +13,10 @@
   <!-- 거래명세표 PDF 생성용 라이브러리 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Firebase 클라우드 자동 동기화 SDK (Compat v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -706,10 +710,12 @@
     saveJSON(KEYS.priceSchedule, state.priceSchedule);
     localStorage.setItem(KEYS.personalRate, String(state.personalRate));
     localStorage.setItem(KEYS.truckSize, String(state.truckSize));
+    if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['io']);
   }
 
   function persistClients() {
     saveJSON(KEYS.clients, state.clients);
+    if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['clients']);
   }
 
   function persistDeliveryData() {
@@ -717,6 +723,7 @@
     saveJSON(KEYS.deliveryRecords, state.deliveryRecords);
     saveJSON(KEYS.deliverySellPrices, state.deliverySellPrices);
     saveJSON(KEYS.deliveryDateOrders, state.deliveryDateOrders);
+    if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['delivery']);
   }
 
   /* ===================================================================
@@ -894,6 +901,9 @@
       badge: '통합 v2',
       showBack: false,
       rightHtml: `
+        <button type="button" id="homeCloudBadgeBtn" onclick="switchTab('settings')" class="px-2 py-1.5 rounded-lg text-[11px] font-extrabold border active:scale-95 transition ${getHomeCloudBadgeClass()}">
+          ${getHomeCloudBadgeLabel()}
+        </button>
         <button type="button" onclick="switchTab('delivery')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold active:scale-95 transition">
           🚚 오늘 ${todayPendingCount}건
         </button>
@@ -7332,6 +7342,11 @@
     const main = document.getElementById('appMain');
     main.innerHTML = `
       <div class="space-y-4">
+        <!-- 섹션 0: 클라우드 자동 동기화 (폰 ↔ PC) -->
+        <div id="cloudSyncCard" class="bg-white rounded-2xl shadow-sm border-2 border-emerald-200 p-4 space-y-3">
+          ${renderCloudSyncCardInnerHtml()}
+        </div>
+
         <!-- 섹션 A: 데이터 이전 & 통합 백업 -->
         <div class="bg-white rounded-2xl shadow-sm border-2 border-indigo-200 p-4 space-y-3.5">
           <div class="flex items-center justify-between">
@@ -7883,7 +7898,10 @@
           if (f === 'e') state.items[i].eumbong = num(inp.value);
         };
         if (inp.dataset.f === 'sName') {
-          inp.addEventListener('blur', () => saveJSON(KEYS.items, state.items));
+          inp.addEventListener('blur', () => {
+            saveJSON(KEYS.items, state.items);
+            if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['io']);
+          });
         }
       });
     }
@@ -8006,6 +8024,7 @@
         addr: (document.getElementById('supAddr')?.value || '').trim()
       };
       saveJSON(KEYS.supplierInfo, state.supplierInfo);
+      if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['meta']);
 
       closeCustomModal();
       showToast('✅ 상호 및 거래명세표 공급자 정보가 저장되었습니다.');
@@ -8316,10 +8335,632 @@
   }
 
   /* ===================================================================
+   * 10-2. Firebase 클라우드 자동 동기화 (구글 로그인 + Firestore)
+   * =================================================================== */
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyABedNrL2YdtBl-OmZ8r_psdETA3lmpGs4",
+    authDomain: "shinsung-app.firebaseapp.com",
+    projectId: "shinsung-app",
+    storageBucket: "shinsung-app.firebasestorage.app",
+    messagingSenderId: "754762744587",
+    appId: "1:754762744587:web:0353a8331a9e12cef0580e"
+  };
+
+  const CLOUD_META_KEYS = {
+    deviceId: 'shinsungCloudDeviceId',
+    syncedAt: 'shinsungCloudSyncedAt',
+    syncedUid: 'shinsungCloudSyncedUid'
+  };
+
+  function getOrCreateDeviceId() {
+    try {
+      let id = localStorage.getItem(CLOUD_META_KEYS.deviceId);
+      if (!id) {
+        id = 'dev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+        localStorage.setItem(CLOUD_META_KEYS.deviceId, id);
+      }
+      return id;
+    } catch (e) {
+      return 'dev_temp';
+    }
+  }
+
+  const cloudState = {
+    available: false,
+    auth: null,
+    db: null,
+    user: null,
+    syncReady: false,
+    applying: false,
+    status: 'signedOut', // 'signedOut' | 'connecting' | 'synced' | 'syncing' | 'offline' | 'error'
+    lastSyncedAt: num(localStorage.getItem(CLOUD_META_KEYS.syncedAt) || 0),
+    deviceId: getOrCreateDeviceId(),
+    dirty: { meta: false, clients: false, io: false, delivery: false },
+    timer: null,
+    unsubMeta: null
+  };
+
+  function formatSyncTime(ts) {
+    if (!ts) return '기록 없음';
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}:${ss}`;
+  }
+
+  function getHomeCloudBadgeLabel() {
+    if (!cloudState.user) return '☁️ 로그인';
+    if (cloudState.status === 'syncing' || cloudState.status === 'connecting') return '⏳ 동기화';
+    if (cloudState.status === 'offline') return '⚠️ 오프라인';
+    if (cloudState.status === 'error') return '⚠️ 오류';
+    return '☁️ 동기화됨';
+  }
+
+  function getHomeCloudBadgeClass() {
+    if (!cloudState.user) return 'bg-slate-100 text-slate-600 border-slate-200';
+    if (cloudState.status === 'syncing' || cloudState.status === 'connecting') return 'bg-amber-50 text-amber-800 border-amber-200';
+    if (cloudState.status === 'offline' || cloudState.status === 'error') return 'bg-rose-50 text-rose-700 border-rose-200';
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  }
+
+  function refreshCloudUI() {
+    const card = document.getElementById('cloudSyncCard');
+    if (card) card.innerHTML = renderCloudSyncCardInnerHtml();
+    const badge = document.getElementById('homeCloudBadgeBtn');
+    if (badge) {
+      badge.className = `px-2 py-1.5 rounded-lg text-[11px] font-extrabold border active:scale-95 transition ${getHomeCloudBadgeClass()}`;
+      badge.innerText = getHomeCloudBadgeLabel();
+    }
+  }
+
+  function renderCloudSyncCardInnerHtml() {
+    if (!cloudState.available) {
+      return `
+        <div class="flex items-center justify-between">
+          <div class="text-base font-extrabold text-slate-800">☁️ 클라우드 자동 동기화</div>
+          <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-extrabold">오프라인</span>
+        </div>
+        <div class="text-xs text-slate-500 leading-relaxed">
+          인터넷에 연결된 상태에서 GitHub 주소로 접속하면 구글 로그인으로 폰↔PC 자동 동기화를 사용할 수 있습니다.
+        </div>
+      `;
+    }
+
+    if (!cloudState.user) {
+      return `
+        <div class="flex items-center justify-between">
+          <div class="text-base font-extrabold text-emerald-900">☁️ 클라우드 자동 동기화 (폰 ↔ PC)</div>
+          <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold">미연결</span>
+        </div>
+        <div class="text-xs text-slate-600 leading-relaxed">
+          같은 구글 계정으로 폰과 PC에 로그인하면 백업 파일을 옮길 필요 없이 거래처·입출고·배송·매출이 <b>실시간으로 자동 동기화</b>됩니다. (구글 계정별로 데이터가 완전히 분리됩니다.)
+        </div>
+        <button type="button" onclick="signInWithGoogleCloud()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm active:scale-95 transition flex items-center justify-center gap-2">
+          <span>G</span><span>구글 계정으로 로그인 · 동기화 시작</span>
+        </button>
+      `;
+    }
+
+    const statusBadge = (() => {
+      if (cloudState.status === 'syncing' || cloudState.status === 'connecting') {
+        return `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">⏳ 동기화 중...</span>`;
+      }
+      if (cloudState.status === 'offline') {
+        return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">⚠️ 오프라인 대기</span>`;
+      }
+      if (cloudState.status === 'error') {
+        return `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">⚠️ 동기화 확인 필요</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">✅ 실시간 동기화 중</span>`;
+    })();
+
+    return `
+      <div class="flex items-center justify-between gap-2">
+        <div class="text-base font-extrabold text-emerald-900">☁️ 클라우드 자동 동기화</div>
+        ${statusBadge}
+      </div>
+      <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(cloudState.user.displayName || '구글 사용자')}</div>
+          <div class="text-[11px] text-slate-500 truncate">${escapeHtml(cloudState.user.email || '')}</div>
+          <div class="text-[10px] font-bold text-emerald-700 mt-0.5">최근 동기화: ${formatSyncTime(cloudState.lastSyncedAt)}</div>
+        </div>
+        <button type="button" onclick="signOutGoogleCloud()" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-600 text-[11px] font-extrabold shrink-0 active:scale-95">로그아웃</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="manualPullFromCloud()" class="py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 text-xs font-extrabold active:scale-95 transition">🔄 클라우드 불러오기</button>
+        <button type="button" onclick="manualPushToCloud()" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm active:scale-95 transition">☁️ 지금 클라우드에 올리기</button>
+      </div>
+    `;
+  }
+
+  function getCloudUserCol() {
+    if (!cloudState.db || !cloudState.user) return null;
+    return cloudState.db.collection('users').doc(cloudState.user.uid).collection('appData');
+  }
+
+  function hasLocalBusinessData() {
+    return (
+      state.clients.length > 0 ||
+      state.outgoRecords.length > 0 ||
+      state.inboundRecords.length > 0 ||
+      state.deliveryRecords.length > 0 ||
+      state.deliverySchedules.length > 0 ||
+      num(state.myStock['18.9L']) !== 0
+    );
+  }
+
+  function scheduleCloudSync(domains = ['meta']) {
+    if (!cloudState.user || !cloudState.syncReady || cloudState.applying) return;
+    domains.forEach(d => { cloudState.dirty[d] = true; });
+    if (!navigator.onLine) {
+      cloudState.status = 'offline';
+      refreshCloudUI();
+      return;
+    }
+    cloudState.status = 'syncing';
+    refreshCloudUI();
+    if (cloudState.timer) clearTimeout(cloudState.timer);
+    cloudState.timer = setTimeout(() => {
+      flushCloudSync();
+    }, 800);
+  }
+
+  async function flushCloudSync(forceAll = false) {
+    const col = getCloudUserCol();
+    if (!col || cloudState.applying) return;
+    if (!navigator.onLine) {
+      cloudState.status = 'offline';
+      refreshCloudUI();
+      return;
+    }
+
+    const doClients = forceAll || cloudState.dirty.clients;
+    const doIo = forceAll || cloudState.dirty.io;
+    const doDelivery = forceAll || cloudState.dirty.delivery;
+    const doMeta = forceAll || cloudState.dirty.meta || doClients || doIo || doDelivery;
+
+    if (!doMeta) return;
+
+    cloudState.status = 'syncing';
+    refreshCloudUI();
+
+    try {
+      const nowTs = Date.now();
+      const batch = cloudState.db.batch();
+
+      // 배송 기록 연도별 분할 (문서 1MB 제한 영구 방지)
+      const byYear = {};
+      state.deliveryRecords.forEach(r => {
+        const yr = (r && r.date && /^\d{4}/.test(r.date)) ? r.date.slice(0, 4) : 'etc';
+        if (!byYear[yr]) byYear[yr] = [];
+        byYear[yr].push(r);
+      });
+      const deliveryYears = Object.keys(byYear).sort();
+
+      if (doClients) {
+        batch.set(col.doc('clients'), {
+          updatedAt: nowTs,
+          clients: state.clients
+        });
+      }
+
+      if (doIo) {
+        batch.set(col.doc('io'), {
+          updatedAt: nowTs,
+          items: state.items,
+          outgoRecords: state.outgoRecords,
+          inboundRecords: state.inboundRecords,
+          myStock: state.myStock,
+          containerHeld: state.containerHeld,
+          settlement: state.settlement,
+          lastSettled: state.lastSettled,
+          priceSchedule: state.priceSchedule,
+          personalRate: state.personalRate,
+          truckSize: state.truckSize
+        });
+      }
+
+      if (doDelivery) {
+        batch.set(col.doc('deliveryMeta'), {
+          updatedAt: nowTs,
+          schedules: state.deliverySchedules,
+          sellPrices: state.deliverySellPrices,
+          dateOrders: state.deliveryDateOrders
+        });
+        deliveryYears.forEach(yr => {
+          batch.set(col.doc(`delivery_${yr}`), {
+            updatedAt: nowTs,
+            year: yr,
+            records: byYear[yr]
+          });
+        });
+      }
+
+      batch.set(col.doc('meta'), {
+        schemaVersion: 'shinsung-cloud-v1',
+        updatedAt: nowTs,
+        lastDeviceId: cloudState.deviceId,
+        companyName: getCompanyName(),
+        supplierInfo: state.supplierInfo,
+        deliveryYears,
+        counts: {
+          clients: state.clients.length,
+          outgo: state.outgoRecords.length,
+          delivery: state.deliveryRecords.length
+        }
+      });
+
+      await batch.commit();
+
+      cloudState.dirty = { meta: false, clients: false, io: false, delivery: false };
+      cloudState.lastSyncedAt = nowTs;
+      cloudState.status = 'synced';
+      try {
+        localStorage.setItem(CLOUD_META_KEYS.syncedAt, String(nowTs));
+        localStorage.setItem(CLOUD_META_KEYS.syncedUid, cloudState.user.uid);
+      } catch (e) {}
+      refreshCloudUI();
+    } catch (err) {
+      console.error('Cloud sync write error:', err);
+      cloudState.status = navigator.onLine ? 'error' : 'offline';
+      refreshCloudUI();
+      showToast('⚠️ 클라우드 저장 실패 (기기에 안전하게 저장됨)');
+    }
+  }
+
+  async function pullAllFromCloud({ silent = false } = {}) {
+    const col = getCloudUserCol();
+    if (!col) return false;
+    cloudState.status = 'syncing';
+    refreshCloudUI();
+
+    try {
+      const [metaSnap, clientsSnap, ioSnap, delMetaSnap] = await Promise.all([
+        col.doc('meta').get(),
+        col.doc('clients').get(),
+        col.doc('io').get(),
+        col.doc('deliveryMeta').get()
+      ]);
+
+      if (!metaSnap.exists) {
+        cloudState.status = 'synced';
+        refreshCloudUI();
+        return false;
+      }
+
+      const meta = metaSnap.data() || {};
+      const deliveryYears = Array.isArray(meta.deliveryYears) ? meta.deliveryYears : [];
+      const yearSnaps = await Promise.all(deliveryYears.map(yr => col.doc(`delivery_${yr}`).get()));
+
+      const mergedDeliveryRecords = [];
+      yearSnaps.forEach(snap => {
+        if (snap.exists) {
+          const d = snap.data();
+          if (Array.isArray(d?.records)) mergedDeliveryRecords.push(...d.records);
+        }
+      });
+
+      cloudState.applying = true;
+      try {
+        if (meta.companyName) {
+          state.companyName = String(meta.companyName).trim() || DEFAULT_COMPANY_NAME;
+          localStorage.setItem(KEYS.companyName, state.companyName);
+          applyCompanyBranding();
+        }
+        if (meta.supplierInfo && typeof meta.supplierInfo === 'object') {
+          state.supplierInfo = {
+            name: String(meta.supplierInfo.name || '').trim(),
+            bizNo: String(meta.supplierInfo.bizNo || '').trim(),
+            ceo: String(meta.supplierInfo.ceo || '').trim(),
+            phone: String(meta.supplierInfo.phone || '').trim(),
+            email: String(meta.supplierInfo.email || '').trim(),
+            addr: String(meta.supplierInfo.addr || '').trim()
+          };
+          saveJSON(KEYS.supplierInfo, state.supplierInfo);
+        }
+        if (clientsSnap.exists && Array.isArray(clientsSnap.data()?.clients)) {
+          state.clients = clientsSnap.data().clients;
+          persistClients();
+        }
+        if (ioSnap.exists) {
+          const io = ioSnap.data() || {};
+          if (Array.isArray(io.items)) state.items = io.items;
+          state.outgoRecords = Array.isArray(io.outgoRecords) ? io.outgoRecords : [];
+          state.inboundRecords = Array.isArray(io.inboundRecords) ? io.inboundRecords : [];
+          state.myStock = io.myStock || { '18.9L': 0 };
+          state.containerHeld = io.containerHeld || { 명성: {}, 음봉: {} };
+          state.settlement = io.settlement || { myeong: 0, eumbong: 0 };
+          state.lastSettled = io.lastSettled || { 명성: '', 음봉: '' };
+          state.priceSchedule = io.priceSchedule || { personalRate: null, items: null };
+          if (io.personalRate !== undefined) state.personalRate = num(io.personalRate);
+          if (io.truckSize !== undefined) state.truckSize = num(io.truckSize);
+          normalizeAllData();
+          persistIOData();
+        }
+        if (delMetaSnap.exists) {
+          const dm = delMetaSnap.data() || {};
+          state.deliverySchedules = Array.isArray(dm.schedules) ? dm.schedules : [];
+          state.deliverySellPrices = (dm.sellPrices && typeof dm.sellPrices === 'object') ? dm.sellPrices : {};
+          state.deliveryDateOrders = (dm.dateOrders && typeof dm.dateOrders === 'object') ? dm.dateOrders : {};
+        }
+        state.deliveryRecords = mergedDeliveryRecords;
+        persistDeliveryData();
+      } finally {
+        cloudState.applying = false;
+      }
+
+      const ts = num(meta.updatedAt) || Date.now();
+      cloudState.lastSyncedAt = ts;
+      cloudState.status = 'synced';
+      try {
+        localStorage.setItem(CLOUD_META_KEYS.syncedAt, String(ts));
+        localStorage.setItem(CLOUD_META_KEYS.syncedUid, cloudState.user.uid);
+      } catch (e) {}
+
+      renderApp();
+      refreshCloudUI();
+      if (!silent) showToast('☁️ 클라우드 최신 데이터를 불러왔습니다.');
+      return true;
+    } catch (err) {
+      console.error('Cloud pull error:', err);
+      cloudState.status = navigator.onLine ? 'error' : 'offline';
+      refreshCloudUI();
+      if (!silent) showToast('⚠️ 클라우드 데이터를 불러오지 못했습니다.');
+      return false;
+    }
+  }
+
+  function startCloudMetaListener() {
+    if (cloudState.unsubMeta) {
+      cloudState.unsubMeta();
+      cloudState.unsubMeta = null;
+    }
+    const col = getCloudUserCol();
+    if (!col) return;
+
+    cloudState.unsubMeta = col.doc('meta').onSnapshot((snap) => {
+      if (!snap.exists || !cloudState.syncReady || cloudState.applying) return;
+      const meta = snap.data() || {};
+      if (meta.lastDeviceId === cloudState.deviceId) return;
+      if (num(meta.updatedAt) > cloudState.lastSyncedAt) {
+        pullAllFromCloud({ silent: true }).then((ok) => {
+          if (ok) showToast('☁️ 다른 기기의 변경사항이 자동 반영되었습니다.');
+        });
+      }
+    }, (err) => {
+      console.error('Cloud listener error:', err);
+    });
+  }
+
+  async function handleInitialCloudHandshake() {
+    const col = getCloudUserCol();
+    if (!col) return;
+    cloudState.status = 'connecting';
+    refreshCloudUI();
+
+    try {
+      const metaSnap = await col.doc('meta').get();
+      const prevSyncedUid = localStorage.getItem(CLOUD_META_KEYS.syncedUid) || '';
+      const sameAccountBefore = prevSyncedUid === cloudState.user.uid && cloudState.lastSyncedAt > 0;
+      const localHasData = hasLocalBusinessData();
+
+      if (!metaSnap.exists) {
+        // 클라우드가 비어있음 -> 첫 연결!
+        if (localHasData) {
+          cloudState.status = 'synced';
+          refreshCloudUI();
+          showConfirmModal({
+            title: '☁️ 클라우드 첫 연결',
+            message: `구글 클라우드가 비어 있습니다.\n현재 기기의 데이터(거래처 ${state.clients.length}곳 · 배송 ${state.deliveryRecords.length}건)를 클라우드에 올릴까요?`,
+            confirmText: '지금 올리기',
+            cancelText: '나중에',
+            onConfirm: async () => {
+              cloudState.syncReady = true;
+              await flushCloudSync(true);
+              startCloudMetaListener();
+              showToast('☁️ 현재 기기 데이터가 클라우드에 업로드되었습니다!');
+            }
+          });
+        } else {
+          cloudState.syncReady = true;
+          await flushCloudSync(true);
+          startCloudMetaListener();
+        }
+        return;
+      }
+
+      const meta = metaSnap.data() || {};
+      const cloudTs = num(meta.updatedAt);
+
+      if (sameAccountBefore) {
+        cloudState.syncReady = true;
+        if (cloudTs > cloudState.lastSyncedAt) {
+          await pullAllFromCloud({ silent: false });
+        } else {
+          cloudState.status = 'synced';
+          refreshCloudUI();
+        }
+        startCloudMetaListener();
+        return;
+      }
+
+      // 처음 로그인한 기기인데 클라우드에 이미 데이터가 있음
+      if (!localHasData) {
+        cloudState.syncReady = true;
+        await pullAllFromCloud({ silent: false });
+        startCloudMetaListener();
+        return;
+      }
+
+      // 양쪽 모두 데이터가 있고 아직 이 기기에서 동기화한 적 없음 -> 안전 선택 모달!
+      cloudState.status = 'synced';
+      refreshCloudUI();
+      const cCounts = meta.counts || {};
+      openCustomModal(`
+        <div class="bg-white rounded-2xl p-5 w-full max-w-sm shadow-2xl border border-slate-200 space-y-3.5">
+          <div class="text-center space-y-1">
+            <div class="text-base font-extrabold text-slate-900">☁️ 클라우드 데이터 선택</div>
+            <div class="text-xs text-slate-500 leading-relaxed">클라우드와 현재 기기 모두에 데이터가 있습니다.<br/>어느 쪽을 기준으로 동기화를 시작할까요?</div>
+          </div>
+          <div class="space-y-2 text-xs">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+              <div class="font-extrabold text-emerald-900">☁️ 클라우드 저장본 (${formatSyncTime(cloudTs)})</div>
+              <div class="text-emerald-800 mt-0.5">거래처 ${num(cCounts.clients)}곳 · 출고 ${num(cCounts.outgo)}건 · 배송 ${num(cCounts.delivery)}건</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div class="font-extrabold text-slate-800">📱 현재 기기 저장본</div>
+              <div class="text-slate-600 mt-0.5">거래처 ${state.clients.length}곳 · 출고 ${state.outgoRecords.length}건 · 배송 ${state.deliveryRecords.length}건</div>
+            </div>
+          </div>
+          <div class="space-y-2 pt-1">
+            <button type="button" id="ccPickCloud" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-extrabold text-sm shadow active:scale-95">☁️ 클라우드 데이터 불러오기 (추천)</button>
+            <button type="button" id="ccPickLocal" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm shadow active:scale-95">📱 현재 기기 데이터로 클라우드 덮어쓰기</button>
+            <button type="button" onclick="closeCustomModal()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs">나중에 선택</button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('ccPickCloud').onclick = async () => {
+        closeCustomModal();
+        cloudState.syncReady = true;
+        await pullAllFromCloud({ silent: false });
+        startCloudMetaListener();
+      };
+      document.getElementById('ccPickLocal').onclick = async () => {
+        closeCustomModal();
+        cloudState.syncReady = true;
+        await flushCloudSync(true);
+        startCloudMetaListener();
+        showToast('☁️ 현재 기기 데이터로 클라우드를 업데이트했습니다.');
+      };
+    } catch (err) {
+      console.error('Cloud handshake error:', err);
+      cloudState.status = 'error';
+      refreshCloudUI();
+      showToast('⚠️ 클라우드 연결 중 오류가 발생했습니다. 규칙 설정을 확인해 주세요.');
+    }
+  }
+
+  function signInWithGoogleCloud() {
+    if (!cloudState.auth) {
+      showToast('⚠️ 인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+      return;
+    }
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    cloudState.auth.signInWithPopup(provider).catch((err) => {
+      if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request')) {
+        cloudState.auth.signInWithRedirect(provider);
+      } else if (err && err.code === 'auth/unauthorized-domain') {
+        showToast('⚠️ 승인되지 않은 도메인입니다. GitHub 주소에서 접속해 주세요.');
+      } else if (err && err.code !== 'auth/popup-closed-by-user') {
+        showToast('⚠️ 구글 로그인에 실패했습니다. (' + (err.code || '오류') + ')');
+      }
+    });
+  }
+
+  function signOutGoogleCloud() {
+    showConfirmModal({
+      title: '구글 클라우드 로그아웃',
+      message: '로그아웃해도 현재 기기에 저장된 데이터는 그대로 유지됩니다.\n로그아웃할까요?',
+      confirmText: '로그아웃',
+      onConfirm: () => {
+        if (cloudState.unsubMeta) {
+          cloudState.unsubMeta();
+          cloudState.unsubMeta = null;
+        }
+        cloudState.syncReady = false;
+        cloudState.user = null;
+        cloudState.status = 'signedOut';
+        if (cloudState.auth) cloudState.auth.signOut();
+        refreshCloudUI();
+        showToast('로그아웃되었습니다.');
+      }
+    });
+  }
+
+  function manualPullFromCloud() {
+    showConfirmModal({
+      title: '🔄 클라우드 데이터 불러오기',
+      message: '클라우드에 저장된 최신 데이터로 현재 기기 화면을 덮어씌울까요?',
+      confirmText: '불러오기',
+      onConfirm: async () => {
+        cloudState.syncReady = true;
+        await pullAllFromCloud({ silent: false });
+        startCloudMetaListener();
+      }
+    });
+  }
+
+  function manualPushToCloud() {
+    showConfirmModal({
+      title: '☁️ 지금 클라우드에 올리기',
+      message: `현재 기기의 데이터(거래처 ${state.clients.length}곳 · 배송 ${state.deliveryRecords.length}건)를 클라우드에 저장할까요?`,
+      confirmText: '클라우드에 저장',
+      onConfirm: async () => {
+        cloudState.syncReady = true;
+        await flushCloudSync(true);
+        startCloudMetaListener();
+        showToast('✅ 현재 기기 데이터가 클라우드에 저장되었습니다.');
+      }
+    });
+  }
+
+  function initFirebaseCloud() {
+    try {
+      if (typeof firebase === 'undefined' || !firebase.initializeApp) return;
+      if (!firebase.apps || firebase.apps.length === 0) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      cloudState.auth = firebase.auth();
+      cloudState.db = firebase.firestore();
+      cloudState.available = true;
+
+      cloudState.auth.onAuthStateChanged((user) => {
+        cloudState.user = user || null;
+        if (user) {
+          handleInitialCloudHandshake();
+        } else {
+          if (cloudState.unsubMeta) {
+            cloudState.unsubMeta();
+            cloudState.unsubMeta = null;
+          }
+          cloudState.syncReady = false;
+          cloudState.status = 'signedOut';
+          refreshCloudUI();
+        }
+      });
+
+      window.addEventListener('online', () => {
+        if (cloudState.user && cloudState.syncReady) {
+          const hasDirty = Object.values(cloudState.dirty).some(Boolean);
+          if (hasDirty) flushCloudSync(false);
+          else {
+            cloudState.status = 'synced';
+            refreshCloudUI();
+          }
+        }
+      });
+
+      window.addEventListener('offline', () => {
+        if (cloudState.user) {
+          cloudState.status = 'offline';
+          refreshCloudUI();
+        }
+      });
+    } catch (e) {
+      console.warn('Firebase init skipped:', e);
+    }
+  }
+
+  /* ===================================================================
    * 11. 앱 초기화 및 스플래시 종료
    * =================================================================== */
   history.replaceState({ tab: 'io', ioSubScreen: 'home' }, '', '#io');
   renderApp();
+  initFirebaseCloud();
 
   setTimeout(() => {
     const splash = document.getElementById('introSplash');
