@@ -5734,7 +5734,7 @@
     const emptyRowCount = Math.max(0, minRows - computedRows.length);
 
     function buildQuotationSheetHtml() {
-      const tdBase = 'border:1px solid #334155; padding:9px 10px; vertical-align:middle; line-height:1.25;';
+      const tdBase = 'border:1px solid #000000; padding:9px 10px; vertical-align:middle; line-height:1.25;';
       const rowsHtml = computedRows.map(row => `
         <tr>
           <td class="ts-cell" style="${tdBase} text-align:left;">${escapeHtml(row.name)}</td>
@@ -5756,62 +5756,62 @@
       `).join('');
 
       return `
-        <div id="tsSheetPaper" style="width:794px; min-height:1122px; background:#ffffff; color:#111827; padding:54px 54px 50px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4; display:flex; flex-direction:column;">
-          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:12px; text-indent:12px; margin-bottom:28px; color:#0f172a;">견적서</div>
+        <div id="tsSheetPaper" style="width:794px; min-height:1122px; background:#ffffff; color:#000000; padding:54px 54px 50px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4; display:flex; flex-direction:column;">
+          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:12px; text-indent:12px; margin-bottom:28px; color:#000000;">견적서</div>
 
           <div style="display:flex; gap:14px; margin-bottom:22px;">
             <div style="flex:1; padding:10px 6px; display:flex; flex-direction:column; justify-content:space-between; min-height:154px; box-sizing:border-box;">
-              <div style="font-size:13.5px; font-weight:600; color:#334155;">${escapeHtml(quoteDateKo)}</div>
-              <div style="font-size:16px; font-weight:800; color:#0f172a; margin:14px 0;">
+              <div style="font-size:13.5px; font-weight:600; color:#000000;">${escapeHtml(quoteDateKo)}</div>
+              <div style="font-size:16px; font-weight:800; color:#000000; margin:14px 0;">
                 <span id="qtRecipientDisplay">${escapeHtml(recipientText)}</span> <span style="font-weight:700;">귀중</span>
               </div>
-              <div style="font-size:13px; font-weight:500; color:#1e293b;">귀사에 견적 하게 됨을 기쁘게 생각합니다.</div>
+              <div style="font-size:13px; font-weight:500; color:#000000;">귀사에 견적 하게 됨을 기쁘게 생각합니다.</div>
             </div>
 
-            <div style="flex:1; border:1px solid #1e293b; border-radius:8px; padding:11px 15px; min-height:154px; box-sizing:border-box;">
-              <div style="font-size:14.5px; font-weight:800; margin-bottom:8px; color:#0f172a;">공급자</div>
+            <div style="flex:1; border:1px solid #000000; border-radius:8px; padding:11px 15px; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; margin-bottom:8px; color:#000000;">공급자</div>
               <table style="width:100%; border-collapse:collapse; font-size:12.5px; line-height:1.55;">
                 <tr>
-                  <td style="width:76px; color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">상호</td>
-                  <td style="color:#0f172a; font-weight:700; padding:1.5px 0;">${escapeHtml(supplier.name)}</td>
+                  <td style="width:76px; color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">상호</td>
+                  <td style="color:#000000; font-weight:700; padding:1.5px 0;">${escapeHtml(supplier.name)}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">사업자번호</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.bizNo || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">사업자번호</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.bizNo || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">대표</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.ceo || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">대표</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.ceo || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">전화</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.phone || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">전화</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.phone || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">이메일</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.email || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">이메일</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.email || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">주소</td>
-                  <td style="color:#0f172a; padding:1.5px 0; word-break:keep-all;">${escapeHtml(supplier.addr || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">주소</td>
+                  <td style="color:#000000; padding:1.5px 0; word-break:keep-all;">${escapeHtml(supplier.addr || '-')}</td>
                 </tr>
               </table>
             </div>
           </div>
 
-          <div style="border:1px solid #1e293b; border-radius:8px; padding:13px 16px; text-align:center; margin-bottom:26px;">
-            <div style="font-size:13.5px; font-weight:800; color:#334155; margin-bottom:8px;">총 합계 금액</div>
-            <div style="font-size:13.5px; color:#0f172a; line-height:1.5;">
+          <div style="border:1px solid #000000; border-radius:8px; padding:13px 16px; text-align:center; margin-bottom:26px;">
+            <div style="font-size:13.5px; font-weight:800; color:#000000; margin-bottom:8px;">총 합계 금액</div>
+            <div style="font-size:13.5px; color:#000000; line-height:1.5;">
               <span style="font-size:14.5px; font-weight:700;">일금</span>
-              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 4px;">${escapeHtml(koreanTotal)}원정</span>
-              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 6px;">₩ ${grandTotal.toLocaleString()}</span>
-              <span style="font-size:13px; color:#334155; font-weight:600;">/ 공급가액 : ${grandSupply.toLocaleString()} &nbsp; 부가세 : ${grandVat.toLocaleString()}</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #000000; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 4px;">${escapeHtml(koreanTotal)}원정</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #000000; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 6px;">₩ ${grandTotal.toLocaleString()}</span>
+              <span style="font-size:13px; color:#000000; font-weight:600;">/ 공급가액 : ${grandSupply.toLocaleString()} &nbsp; 부가세 : ${grandVat.toLocaleString()}</span>
             </div>
           </div>
 
           <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:24px;">
             <thead>
-              <tr style="background:#e2e8f0;">
+              <tr style="background:#e5e5e5;">
                 <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:34%;">상품명</th>
                 <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">수량</th>
                 <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">단가</th>
@@ -5822,7 +5822,7 @@
             </thead>
             <tbody>
               ${rowsHtml}
-              <tr style="font-weight:800; background:#f8fafc;">
+              <tr style="font-weight:800; background:#f5f5f5;">
                 <td colspan="3" class="ts-cell" style="${tdBase} text-align:left;">합계</td>
                 <td class="ts-cell" style="${tdBase} text-align:right;">${grandSupply.toLocaleString()}</td>
                 <td class="ts-cell" style="${tdBase} text-align:right;">${grandVat.toLocaleString()}</td>
@@ -5831,12 +5831,12 @@
             </tbody>
           </table>
 
-          <div style="border:1px solid #1e293b; border-radius:8px; padding:11px 16px; min-height:76px; box-sizing:border-box; margin-bottom:20px;">
-            <div style="font-size:13px; font-weight:800; color:#334155; margin-bottom:6px;">비고</div>
-            <div style="font-size:12.5px; color:#0f172a; white-space:pre-wrap; line-height:1.5;">${escapeHtml(noteText)}</div>
+          <div style="border:1px solid #000000; border-radius:8px; padding:11px 16px; min-height:76px; box-sizing:border-box; margin-bottom:20px;">
+            <div style="font-size:13px; font-weight:800; color:#000000; margin-bottom:6px;">비고</div>
+            <div style="font-size:12.5px; color:#000000; white-space:pre-wrap; line-height:1.5;">${escapeHtml(noteText)}</div>
           </div>
 
-          <div style="margin-top:auto; padding-top:20px; border-top:1px solid #cbd5e1; text-align:center; font-size:11.5px; font-weight:600; color:#334155; line-height:1.5;">
+          <div style="margin-top:auto; padding-top:20px; border-top:1px solid #cccccc; text-align:center; font-size:11.5px; font-weight:600; color:#000000; line-height:1.5;">
             ${escapeHtml(footerGuideText)}
           </div>
         </div>
@@ -5859,7 +5859,7 @@
       // 1. 제목 (견 적 서)
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(22);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('견  적  서', 105, y, { align: 'center' });
       y += 12;
 
@@ -5891,12 +5891,12 @@
       // 좌측 빈 공간 영역
       pdf.setFont('NanumGothic', 'normal');
       pdf.setFontSize(9.5);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       pdf.text(quoteDateKo, leftX + 1, y + 7);
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(12);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       const recLines = pdf.splitTextToSize(`${recipientText || ''} 귀중`, boxW - 4);
       const recMidY = y + boxH / 2 - ((recLines.length - 1) * 5.2) / 2 + 1;
       recLines.forEach((ln, i) => {
@@ -5905,29 +5905,29 @@
 
       pdf.setFont('NanumGothic', 'normal');
       pdf.setFontSize(9.2);
-      pdf.setTextColor(30, 41, 59);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('귀사에 견적 하게 됨을 기쁘게 생각합니다.', leftX + 1, y + boxH - 3.5);
 
       // 우측 공급자 둥근 박스
-      pdf.setDrawColor(30, 41, 59);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.roundedRect(rightX, y, boxW, boxH, 2.2, 2.2, 'S');
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('공급자', rightX + 4, y + 7);
 
       let sy = y + 13.5;
       preparedSupRows.forEach((r, idx) => {
         pdf.setFont('NanumGothic', 'bold');
         pdf.setFontSize(8.6);
-        pdf.setTextColor(71, 85, 105);
+        pdf.setTextColor(0, 0, 0);
         pdf.text(r.k, rightX + 4, sy);
 
         pdf.setFont('NanumGothic', idx === 0 ? 'bold' : 'normal');
         pdf.setFontSize(8.8);
-        pdf.setTextColor(15, 23, 42);
+        pdf.setTextColor(0, 0, 0);
         r.lines.forEach((ln, li) => {
           pdf.text(ln, rightX + 23, sy + li * 4.3);
         });
@@ -5938,13 +5938,13 @@
 
       // 3. 총 합계 금액 둥근 박스
       const totalBoxH = 19.5;
-      pdf.setDrawColor(30, 41, 59);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.roundedRect(marginX, y, contentW, totalBoxH, 2.2, 2.2, 'S');
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('총 합계 금액', 105, y + 6.5, { align: 'center' });
 
       const part1 = '일금 ';
@@ -5969,7 +5969,7 @@
 
       let tx = 105 - m.totalW / 2;
       const ty = y + 14.5;
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5 * scaleF);
@@ -5979,7 +5979,7 @@
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(13 * scaleF);
       pdf.text(part2, tx, ty);
-      pdf.setDrawColor(15, 23, 42);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.line(tx, ty + 1.2, tx + m.w2, ty + 1.2);
       tx += m.w2 + m.sp;
@@ -5990,7 +5990,7 @@
 
       pdf.setFont('NanumGothic', 'normal');
       pdf.setFontSize(9.5 * scaleF);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       pdf.text(part4, tx, ty);
 
       y += totalBoxH + 8;
@@ -6021,11 +6021,11 @@
             pdf.setFillColor(bg[0], bg[1], bg[2]);
             pdf.rect(cx, rowY, cw, rowH, 'F');
           }
-          pdf.setDrawColor(51, 65, 85);
+          pdf.setDrawColor(0, 0, 0);
           pdf.setLineWidth(0.25);
           pdf.rect(cx, rowY, cw, rowH, 'S');
 
-          pdf.setTextColor(15, 23, 42);
+          pdf.setTextColor(0, 0, 0);
           pdf.setFont('NanumGothic', (bold || cell.bold) ? 'bold' : 'normal');
           pdf.setFontSize(fontSize);
 
@@ -6060,7 +6060,7 @@
           { text: '공급가액', align: 'right' },
           { text: '부가세', align: 'right' },
           { text: '합계금액', align: 'right' }
-        ], y, { bg: [226, 232, 240], bold: true, fontSize: 9, minH: 9 });
+        ], y, { bg: [229, 229, 229], bold: true, fontSize: 9, minH: 9 });
       };
       drawHeader();
 
@@ -6094,7 +6094,7 @@
         { text: grandSupply.toLocaleString(), align: 'right' },
         { text: grandVat.toLocaleString(), align: 'right' },
         { text: grandTotal.toLocaleString(), align: 'right' }
-      ], y, { bg: [248, 250, 252], bold: true, fontSize: 9.2 });
+      ], y, { bg: [245, 245, 245], bold: true, fontSize: 9.2 });
 
       // 4-2. 비고 둥근 박스 (총 합계 금액 박스와 동일한 디자인·크기)
       y += 6;
@@ -6106,19 +6106,19 @@
         pdf.addPage();
         y = 18;
       }
-      pdf.setDrawColor(30, 41, 59);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.roundedRect(marginX, y, contentW, noteBoxH, 2.2, 2.2, 'S');
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(9.5);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('비고', marginX + 4, y + 6);
 
       if (pdfNoteLines.length > 0) {
         pdf.setFont('NanumGothic', 'normal');
         pdf.setFontSize(9);
-        pdf.setTextColor(15, 23, 42);
+        pdf.setTextColor(0, 0, 0);
         pdfNoteLines.forEach((ln, idx) => {
           pdf.text(ln, marginX + 4, y + 11.5 + idx * 4.5);
         });
@@ -6127,13 +6127,13 @@
 
       // 5. 최하단 영업안내 문구
       const footerY = Math.max(y + 12, 274);
-      pdf.setDrawColor(203, 213, 225);
+      pdf.setDrawColor(180, 180, 180);
       pdf.setLineWidth(0.3);
       pdf.line(marginX, footerY - 5, marginX + contentW, footerY - 5);
 
       pdf.setFont('NanumGothic', 'normal');
       pdf.setFontSize(8.3);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       const guideLines = pdf.splitTextToSize(footerGuideText, contentW);
       guideLines.forEach((ln, idx) => {
         pdf.text(ln, 105, footerY + idx * 4.2, { align: 'center' });
@@ -6301,7 +6301,7 @@
     const emptyDetailCount = Math.max(0, minDetailRows - detailRows.length);
 
     function buildSheetInnerHtml() {
-      const tdBase = 'border:1px solid #334155; padding:9px 10px; vertical-align:middle; line-height:1.25;';
+      const tdBase = 'border:1px solid #000000; padding:9px 10px; vertical-align:middle; line-height:1.25;';
       const summaryRowsHtml = summaryRows.map(row => `
         <tr>
           <td class="ts-cell" style="${tdBase} text-align:left;">${escapeHtml(row.name)}</td>
@@ -6339,63 +6339,63 @@
       `).join('');
 
       return `
-        <div id="tsSheetPaper" style="width:794px; background:#ffffff; color:#111827; padding:54px 54px 62px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4;">
-          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:26px; color:#0f172a;">거래명세표</div>
+        <div id="tsSheetPaper" style="width:794px; background:#ffffff; color:#000000; padding:54px 54px 62px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4;">
+          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:26px; color:#000000;">거래명세표</div>
 
           <div style="display:flex; gap:10px; margin-bottom:20px;">
-            <div style="flex:1; border:1px solid #1e293b; border-radius:8px; padding:12px 15px; display:flex; flex-direction:column; min-height:154px; box-sizing:border-box;">
-              <div style="font-size:14.5px; font-weight:800; color:#0f172a;">공급받는자</div>
+            <div style="flex:1; border:1px solid #000000; border-radius:8px; padding:12px 15px; display:flex; flex-direction:column; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; color:#000000;">공급받는자</div>
               <div style="flex:1; display:flex; flex-direction:column; justify-content:center; padding-bottom:6px;">
-                <div style="font-size:15.5px; font-weight:800; color:#0f172a; margin-bottom:10px;">상호 : <span id="tsRecipientDisplay">${escapeHtml(recipientName)}</span></div>
-                <div style="font-size:13px; font-weight:500; color:#1e293b;">공급기간 : <span id="tsPeriodDisplay">${escapeHtml(periodText)}</span></div>
+                <div style="font-size:15.5px; font-weight:800; color:#000000; margin-bottom:10px;">상호 : <span id="tsRecipientDisplay">${escapeHtml(recipientName)}</span></div>
+                <div style="font-size:13px; font-weight:500; color:#000000;">공급기간 : <span id="tsPeriodDisplay">${escapeHtml(periodText)}</span></div>
               </div>
             </div>
 
-            <div style="flex:1; border:1px solid #1e293b; border-radius:8px; padding:11px 15px; min-height:154px; box-sizing:border-box;">
-              <div style="font-size:14.5px; font-weight:800; margin-bottom:8px; color:#0f172a;">공급자</div>
+            <div style="flex:1; border:1px solid #000000; border-radius:8px; padding:11px 15px; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; margin-bottom:8px; color:#000000;">공급자</div>
               <table style="width:100%; border-collapse:collapse; font-size:12.5px; line-height:1.55;">
                 <tr>
-                  <td style="width:76px; color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">상호</td>
-                  <td style="color:#0f172a; font-weight:700; padding:1.5px 0;">${escapeHtml(supplier.name)}</td>
+                  <td style="width:76px; color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">상호</td>
+                  <td style="color:#000000; font-weight:700; padding:1.5px 0;">${escapeHtml(supplier.name)}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">사업자번호</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.bizNo || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">사업자번호</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.bizNo || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">대표</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.ceo || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">대표</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.ceo || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">전화</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.phone || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">전화</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.phone || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">이메일</td>
-                  <td style="color:#0f172a; padding:1.5px 0;">${escapeHtml(supplier.email || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">이메일</td>
+                  <td style="color:#000000; padding:1.5px 0;">${escapeHtml(supplier.email || '-')}</td>
                 </tr>
                 <tr>
-                  <td style="color:#475569; font-weight:600; vertical-align:top; padding:1.5px 0;">주소</td>
-                  <td style="color:#0f172a; padding:1.5px 0; word-break:keep-all;">${escapeHtml(supplier.addr || '-')}</td>
+                  <td style="color:#000000; font-weight:600; vertical-align:top; padding:1.5px 0;">주소</td>
+                  <td style="color:#000000; padding:1.5px 0; word-break:keep-all;">${escapeHtml(supplier.addr || '-')}</td>
                 </tr>
               </table>
             </div>
           </div>
 
-          <div style="border:1px solid #1e293b; border-radius:8px; padding:13px 16px; text-align:center; margin-bottom:24px;">
-            <div style="font-size:13.5px; font-weight:800; color:#334155; margin-bottom:8px;">총 합계 금액</div>
-            <div style="font-size:13.5px; color:#0f172a; line-height:1.5;">
+          <div style="border:1px solid #000000; border-radius:8px; padding:13px 16px; text-align:center; margin-bottom:24px;">
+            <div style="font-size:13.5px; font-weight:800; color:#000000; margin-bottom:8px;">총 합계 금액</div>
+            <div style="font-size:13.5px; color:#000000; line-height:1.5;">
               <span style="font-size:14.5px; font-weight:700;">일금</span>
-              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 4px;">${escapeHtml(koreanTotal)}원정</span>
-              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #0f172a; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 6px;">₩ ${grandTotal.toLocaleString()}</span>
-              <span style="font-size:13px; color:#334155; font-weight:600;">/ 공급가액 : ${grandSupply.toLocaleString()} &nbsp; 부가세 : ${grandVat.toLocaleString()}</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #000000; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 4px;">${escapeHtml(koreanTotal)}원정</span>
+              <span style="font-size:17px; font-weight:800; border-bottom:1.5px solid #000000; padding-bottom:2px; display:inline-block; line-height:1.2; margin:0 6px;">₩ ${grandTotal.toLocaleString()}</span>
+              <span style="font-size:13px; color:#000000; font-weight:600;">/ 공급가액 : ${grandSupply.toLocaleString()} &nbsp; 부가세 : ${grandVat.toLocaleString()}</span>
             </div>
           </div>
 
-          <div style="font-size:14px; font-weight:800; margin-bottom:8px; color:#0f172a;">상품별 합계</div>
+          <div style="font-size:14px; font-weight:800; margin-bottom:8px; color:#000000;">상품별 합계</div>
           <table style="width:100%; border-collapse:collapse; font-size:12.5px; margin-bottom:26px;">
             <thead>
-              <tr style="background:#e2e8f0;">
+              <tr style="background:#e5e5e5;">
                 <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:34%;">상품</th>
                 <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">공급 합계</th>
                 <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:11%; white-space:nowrap;">단가</th>
@@ -6406,7 +6406,7 @@
             </thead>
             <tbody>
               ${summaryRowsHtml}
-              <tr style="font-weight:800; background:#f8fafc;">
+              <tr style="font-weight:800; background:#f5f5f5;">
                 <td colspan="3" class="ts-cell" style="${tdBase} text-align:left;">합계</td>
                 <td class="ts-cell" style="${tdBase} text-align:right;">${grandSupply.toLocaleString()}</td>
                 <td class="ts-cell" style="${tdBase} text-align:right;">${grandVat.toLocaleString()}</td>
@@ -6415,10 +6415,10 @@
             </tbody>
           </table>
 
-          <div style="font-size:14px; font-weight:800; margin-bottom:8px; color:#0f172a;">· 상세 내역</div>
+          <div style="font-size:14px; font-weight:800; margin-bottom:8px; color:#000000;">· 상세 내역</div>
           <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
             <thead>
-              <tr style="background:#f1f5f9;">
+              <tr style="background:#efefef;">
                 <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:22%;">공급일자</th>
                 <th class="ts-cell" style="${tdBase} text-align:left; font-weight:700; width:40%;">품명</th>
                 <th class="ts-cell" style="${tdBase} text-align:right; font-weight:700; width:14%;">수 량</th>
@@ -6509,7 +6509,7 @@
       // 1. 제목 (거래명세표)
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(22);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('거 래 명 세 표', 105, y, { align: 'center' });
       y += 11;
 
@@ -6538,7 +6538,7 @@
       const supLinesCount = preparedSupRows.reduce((acc, r) => acc + Math.max(1, r.lines.length), 0);
       const boxH = Math.max(41, 13 + supLinesCount * 4.5 + 3);
 
-      pdf.setDrawColor(30, 41, 59);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.roundedRect(leftX, y, boxW, boxH, 2.2, 2.2, 'S');
       pdf.roundedRect(rightX, y, boxW, boxH, 2.2, 2.2, 'S');
@@ -6546,7 +6546,7 @@
       // 좌측 박스: 공급받는자 (상호·공급기간 세로 중앙 정렬)
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('공급받는자', leftX + 4, y + 7);
 
       pdf.setFont('NanumGothic', 'bold');
@@ -6560,25 +6560,25 @@
       });
       pdf.setFont('NanumGothic', 'normal');
       pdf.setFontSize(9.2);
-      pdf.setTextColor(30, 41, 59);
+      pdf.setTextColor(0, 0, 0);
       pdf.text(`공급기간 : ${periodText}`, leftX + 4, centerStartY + recLines.length * 5.2 + 3);
 
       // 우측 박스: 공급자
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('공급자', rightX + 4, y + 7);
 
       let sy = y + 13.5;
       preparedSupRows.forEach((r, idx) => {
         pdf.setFont('NanumGothic', 'bold');
         pdf.setFontSize(8.6);
-        pdf.setTextColor(71, 85, 105);
+        pdf.setTextColor(0, 0, 0);
         pdf.text(r.k, rightX + 4, sy);
 
         pdf.setFont('NanumGothic', idx === 0 ? 'bold' : 'normal');
         pdf.setFontSize(8.8);
-        pdf.setTextColor(15, 23, 42);
+        pdf.setTextColor(0, 0, 0);
         r.lines.forEach((ln, li) => {
           pdf.text(ln, rightX + 23, sy + li * 4.3);
         });
@@ -6589,13 +6589,13 @@
 
       // 3. 총 합계 금액 둥근 박스
       const totalBoxH = 19.5;
-      pdf.setDrawColor(30, 41, 59);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.roundedRect(marginX, y, contentW, totalBoxH, 2.2, 2.2, 'S');
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('총 합계 금액', 105, y + 6.5, { align: 'center' });
 
       const part1 = '일금 ';
@@ -6620,7 +6620,7 @@
 
       let tx = 105 - m.totalW / 2;
       const ty = y + 14.5;
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
 
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5 * scaleF);
@@ -6630,7 +6630,7 @@
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(13 * scaleF);
       pdf.text(part2, tx, ty);
-      pdf.setDrawColor(15, 23, 42);
+      pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.35);
       pdf.line(tx, ty + 1.2, tx + m.w2, ty + 1.2);
       tx += m.w2 + m.sp;
@@ -6641,7 +6641,7 @@
 
       pdf.setFont('NanumGothic', 'normal');
       pdf.setFontSize(9.5 * scaleF);
-      pdf.setTextColor(51, 65, 85);
+      pdf.setTextColor(0, 0, 0);
       pdf.text(part4, tx, ty);
 
       y += totalBoxH + 7;
@@ -6673,11 +6673,11 @@
             pdf.setFillColor(bg[0], bg[1], bg[2]);
             pdf.rect(cx, rowY, cw, rowH, 'F');
           }
-          pdf.setDrawColor(51, 65, 85);
+          pdf.setDrawColor(0, 0, 0);
           pdf.setLineWidth(0.25);
           pdf.rect(cx, rowY, cw, rowH, 'S');
 
-          pdf.setTextColor(15, 23, 42);
+          pdf.setTextColor(0, 0, 0);
           pdf.setFont('NanumGothic', (bold || cell.bold) ? 'bold' : 'normal');
           pdf.setFontSize(fontSize);
 
@@ -6698,7 +6698,7 @@
       // 4. 상품별 합계 표 (상품 34%, 공급합계 11%, 단가 11%, 공급가액 15%, 부가세 13%, 합계금액 16%)
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('상품별 합계', marginX, y);
       y += 3.2;
 
@@ -6719,7 +6719,7 @@
           { text: '공급가액', align: 'right' },
           { text: '부가세', align: 'right' },
           { text: '합계금액', align: 'right' }
-        ], y, { bg: [226, 232, 240], bold: true, fontSize: 8.8, minH: 8.5 });
+        ], y, { bg: [229, 229, 229], bold: true, fontSize: 8.8, minH: 8.5 });
       };
       drawSummaryHeader();
 
@@ -6753,7 +6753,7 @@
         { text: grandSupply.toLocaleString(), align: 'right' },
         { text: grandVat.toLocaleString(), align: 'right' },
         { text: grandTotal.toLocaleString(), align: 'right' }
-      ], y, { bg: [248, 250, 252], bold: true, fontSize: 9 });
+      ], y, { bg: [245, 245, 245], bold: true, fontSize: 9 });
 
       y += 8.5;
 
@@ -6764,7 +6764,7 @@
       }
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5);
-      pdf.setTextColor(15, 23, 42);
+      pdf.setTextColor(0, 0, 0);
       pdf.text('· 상세 내역', marginX, y);
       y += 3.2;
 
@@ -6781,7 +6781,7 @@
           { text: '품명', align: 'left' },
           { text: '수 량', align: 'right' },
           { text: '비 고', align: 'left' }
-        ], y, { bg: [241, 245, 249], bold: true, fontSize: 8.8, minH: 8.5 });
+        ], y, { bg: [239, 239, 239], bold: true, fontSize: 8.8, minH: 8.5 });
       };
       drawDetailHeader();
 
