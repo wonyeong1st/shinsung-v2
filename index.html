@@ -587,7 +587,7 @@
     editingInboundRecord: null,
 
     companyName: (localStorage.getItem(KEYS.companyName) || '').trim() || DEFAULT_COMPANY_NAME,
-    supplierInfo: loadJSON(KEYS.supplierInfo, { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '' }),
+    supplierInfo: loadJSON(KEYS.supplierInfo, { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '', bankName: '', accountNo: '', accountHolder: '' }),
     soundEnabled: loadJSON(KEYS.soundEnabled, true),
 
     clients: loadJSON(KEYS.clients, []),
@@ -620,7 +620,10 @@
       ceo: (raw.ceo || '').trim(),
       phone: (raw.phone || '').trim(),
       email: (raw.email || '').trim(),
-      addr: (raw.addr || '').trim()
+      addr: (raw.addr || '').trim(),
+      bankName: (raw.bankName || '').trim(),
+      accountNo: (raw.accountNo || '').trim(),
+      accountHolder: (raw.accountHolder || '').trim()
     };
   }
 
@@ -5398,20 +5401,30 @@
           const parts = [];
           if (num(r.qty189) > 0) parts.push(`18.9L ${num(r.qty189)}통`);
           (r.extraItems || []).forEach(ex => parts.push(`${ex.name} ${num(ex.qty)}개`));
-          const rem = getRecordUnpaidAmount(r);
-          const statusStr = r.paid ? '완납' : `미수 ${money(rem)}`;
+          const statusStr = r.paid ? '완납' : '미수';
           return `• ${r.date.slice(5)} : ${parts.join(', ') || '빈통회수'} (${money(r.totalAmount)} / ${statusStr})`;
         }).join('\n');
 
+        const sup = getSupplierInfo();
+        const bankLines = [];
+        if (sup.bankName) bankLines.push(sup.bankName);
+        if (sup.accountNo) bankLines.push(`계좌 : ${sup.accountNo}`);
+        if (sup.accountHolder) bankLines.push(sup.accountHolder);
+        else if (bankLines.length > 0 && sup.name) bankLines.push(sup.name);
+
+        const bankSection = bankLines.length > 0 ? `\n\n${bankLines.join('\n')}` : '';
+
         const copyPayload =
-          `[${getCompanyName()} 거래내역 안내]\n` +
+          `[${getCompanyName()} 거래내역 안내]\n\n` +
           `거래처: ${cName}\n` +
           `기간: ${periodLabel}\n` +
           `-------------------------\n` +
           `${detailLines}\n` +
           `-------------------------\n` +
-          `• 총 합계: ${money(periodSales)} (공급가 ${money(supplyPrice)} / 부가세 ${money(vatPrice)})\n` +
-          `• 총 미수 잔액: ${money(totalUnpaidAll)}`;
+          `• 총 합계: ${money(periodSales)}` +
+          bankSection +
+          `\n\n${money(totalUnpaidAll)}` +
+          `\n\n감사합니다`;
 
         try {
           const ta = document.createElement('textarea');
@@ -7998,6 +8011,24 @@
             <label class="text-[11px] font-bold text-slate-600 block mb-0.5">주소</label>
             <input id="supAddr" type="text" value="${escapeHtml(rawSup.addr || '')}" placeholder="예: 천안시 동남구 신방남부길 85" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
           </div>
+
+          <div class="pt-2 border-t border-indigo-200/70 space-y-2">
+            <div class="text-xs font-extrabold text-indigo-900">💳 입금 계좌 안내 (카톡·문자 복사용)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] font-bold text-slate-600 block mb-0.5">은행</label>
+                <input id="supBankName" type="text" value="${escapeHtml(rawSup.bankName || '')}" placeholder="예: 기업은행" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+              </div>
+              <div>
+                <label class="text-[11px] font-bold text-slate-600 block mb-0.5">예금주</label>
+                <input id="supAccountHolder" type="text" value="${escapeHtml(rawSup.accountHolder || '')}" placeholder="예: (주)신성에프앤디" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-slate-600 block mb-0.5">계좌번호</label>
+              <input id="supAccountNo" type="text" value="${escapeHtml(rawSup.accountNo || '')}" placeholder="예: 019-401-8038" class="w-full border border-slate-300 px-3 py-2 rounded-lg text-xs font-bold bg-white outline-none focus:border-indigo-500" />
+            </div>
+          </div>
         </div>
 
         <div class="grid grid-cols-3 gap-2 pt-1">
@@ -8021,7 +8052,10 @@
         ceo: (document.getElementById('supCeo')?.value || '').trim(),
         phone: (document.getElementById('supPhone')?.value || '').trim(),
         email: (document.getElementById('supEmail')?.value || '').trim(),
-        addr: (document.getElementById('supAddr')?.value || '').trim()
+        addr: (document.getElementById('supAddr')?.value || '').trim(),
+        bankName: (document.getElementById('supBankName')?.value || '').trim(),
+        accountNo: (document.getElementById('supAccountNo')?.value || '').trim(),
+        accountHolder: (document.getElementById('supAccountHolder')?.value || '').trim()
       };
       saveJSON(KEYS.supplierInfo, state.supplierInfo);
       if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['meta']);
@@ -8144,7 +8178,10 @@
         ceo: String(data.supplierInfo.ceo || '').trim(),
         phone: String(data.supplierInfo.phone || '').trim(),
         email: String(data.supplierInfo.email || '').trim(),
-        addr: String(data.supplierInfo.addr || '').trim()
+        addr: String(data.supplierInfo.addr || '').trim(),
+        bankName: String(data.supplierInfo.bankName || '').trim(),
+        accountNo: String(data.supplierInfo.accountNo || '').trim(),
+        accountHolder: String(data.supplierInfo.accountHolder || '').trim()
       };
       saveJSON(KEYS.supplierInfo, state.supplierInfo);
     }
@@ -8307,7 +8344,7 @@
       onConfirm: () => {
         Object.values(KEYS).forEach(k => localStorage.removeItem(k));
         state.companyName = DEFAULT_COMPANY_NAME;
-        state.supplierInfo = { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '' };
+        state.supplierInfo = { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '', bankName: '', accountNo: '', accountHolder: '' };
         applyCompanyBranding();
         state.clients = [];
         state.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
@@ -8656,7 +8693,10 @@
             ceo: String(meta.supplierInfo.ceo || '').trim(),
             phone: String(meta.supplierInfo.phone || '').trim(),
             email: String(meta.supplierInfo.email || '').trim(),
-            addr: String(meta.supplierInfo.addr || '').trim()
+            addr: String(meta.supplierInfo.addr || '').trim(),
+            bankName: String(meta.supplierInfo.bankName || '').trim(),
+            accountNo: String(meta.supplierInfo.accountNo || '').trim(),
+            accountHolder: String(meta.supplierInfo.accountHolder || '').trim()
           };
           saveJSON(KEYS.supplierInfo, state.supplierInfo);
         }
