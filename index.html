@@ -3305,7 +3305,10 @@
               : 'bg-slate-50 text-slate-500 border-slate-200'
           }">
             <span>💳 누적 미수</span>
-            <span class="font-extrabold ${clientUnpaidTotal > 0 ? 'text-rose-700' : 'text-slate-600'}">${money(clientUnpaidTotal)}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="font-extrabold ${clientUnpaidTotal > 0 ? 'text-rose-700' : 'text-slate-600'}">${money(clientUnpaidTotal)}</span>
+              <button type="button" onclick="event.stopPropagation(); openClientStatementModal(${isOneTime ? 'null' : c.id}, '${safeClientName}')" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-white/80 border ${clientUnpaidTotal > 0 ? 'border-rose-300 text-rose-700 hover:bg-rose-100/70' : 'border-slate-300/70 text-slate-600 hover:bg-slate-100'} shrink-0 active:scale-95 transition">내역</button>
+            </div>
           </div>
           ${c.memo ? `<div class="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-2.5 py-1.5">💬 ${escapeHtml(c.memo)}</div>` : ''}
         </div>
@@ -4638,6 +4641,7 @@
         </button>
         <button type="button" id="drEdit" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-extrabold text-sm active:scale-95">✏️ 내역 수정</button>
         <button type="button" id="drDel" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 font-extrabold text-sm active:scale-95">🗑️ 배송 취소 (통재고 복구)</button>
+        <button type="button" id="drStatement" class="w-full py-3 rounded-xl bg-slate-800 text-white font-extrabold text-sm active:scale-95">📜 거래내역 / 원장 보기</button>
         <button type="button" onclick="closeCustomModal()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm">닫기</button>
       </div>
     `);
@@ -4655,6 +4659,11 @@
     document.getElementById('drEdit').onclick = () => {
       closeCustomModal();
       openCompleteDeliveryModal(rec.clientId, rec.date, rec);
+    };
+
+    document.getElementById('drStatement').onclick = () => {
+      closeCustomModal();
+      openClientStatementModal(rec.clientId || null, rec.clientName || '');
     };
 
     document.getElementById('drDel').onclick = () => {
