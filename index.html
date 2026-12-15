@@ -2427,6 +2427,9 @@
       if (cycleText) {
         extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold">${escapeHtml(cycleText)}</span>`);
       }
+      if (num(item.prepaidBalance) > 0) {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#93C5FD] text-[#1D4ED8] text-[11px] font-bold tabular-nums">선결제 잔액 ${money(num(item.prepaidBalance))}</span>`);
+      }
 
       li.innerHTML = `
         <div class="space-y-2">
@@ -2756,12 +2759,16 @@
     const item = state.clients.find(c => c.id === id);
     if (!item) return;
 
+    const curPrepaid = num(item.prepaidBalance);
     openCustomModal(`
       <div class="bg-white rounded-[12px] p-5 w-full max-w-xs border border-[#E5E8EB] space-y-2.5 text-center">
         <div class="text-base font-bold text-[#191F28]">${escapeHtml(item.name)}</div>
         <div class="text-xs text-[#6B7684] pb-1">원하시는 작업을 선택해 주세요.</div>
         <button type="button" id="cmStatementClient" class="w-full py-3 rounded-[8px] bg-[#191F28] hover:bg-[#2C3540] text-white font-bold text-sm">납품·거래 내역서 (계산서)</button>
         <button type="button" id="cmScheduleClient" class="w-full py-3 rounded-[8px] bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm">배송 일정 잡기</button>
+        <button type="button" id="cmPrepaidClient" class="w-full py-3 rounded-[8px] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE] font-bold text-sm tabular-nums">
+          선결제 등록 / 관리${curPrepaid > 0 ? ` (${money(curPrepaid)})` : ''}
+        </button>
         <button type="button" id="cmEditClient" class="w-full py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm">정보 수정</button>
         <button type="button" id="cmDelClient" class="w-full py-3 rounded-[8px] bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] font-bold text-sm">거래처 삭제</button>
         <button type="button" id="cmCloseClient" class="w-full py-2.5 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-sm">닫기</button>
@@ -2776,6 +2783,10 @@
     document.getElementById('cmScheduleClient').onclick = () => {
       closeCustomModal();
       openManualScheduleModal(id, todayISO());
+    };
+    document.getElementById('cmPrepaidClient').onclick = () => {
+      closeCustomModal();
+      openClientPrepaidModal(id);
     };
     document.getElementById('cmEditClient').onclick = () => {
       closeCustomModal();
@@ -2803,6 +2814,245 @@
         }
       });
     };
+  }
+
+  function openClientPrepaidModal(clientId) {
+    const client = state.clients.find(c => c.id === clientId);
+    if (!client) return;
+
+    function renderPrepaidModal() {
+      const bal = num(client.prepaidBalance);
+      const historyRecs = state.deliveryRecords
+        .filter(r => r.clientId === clientId && (r.isPrepaidDeposit || num(r.prepaidUsed) > 0))
+        .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : b.id - a.id));
+
+      openCustomModal(`
+        <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3.5 max-h-[92vh] overflow-y-auto">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-base font-bold text-[#191F28] truncate">${escapeHtml(client.name)}</div>
+              <div class="text-xs text-[#6B7684] mt-0.5">선결제(예치금) 등록 및 차감 내역 관리</div>
+            </div>
+            <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+          </div>
+
+          <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] p-3.5 flex items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] font-semibold text-[#6B7684]">현재 선결제 잔액</div>
+              <div class="text-2xl font-bold text-[#2563EB] tabular-nums mt-0.5">${money(bal)}</div>
+            </div>
+            <button type="button" id="ppManualAdjustBtn" class="px-2.5 py-1.5 rounded-[6px] bg-white border border-[#D1D6DB] text-[11px] font-bold text-[#6B7684] hover:bg-[#F2F4F6]">잔액 직접 수정</button>
+          </div>
+
+          <div class="bg-white border border-[#E5E8EB] rounded-[10px] p-3.5 space-y-2.5">
+            <div class="text-xs font-bold text-[#191F28]">새 선결제 등록</div>
+            <div class="text-[11px] text-[#6B7684] leading-relaxed">
+              등록 시 결제일 매출(수금완료)로 바로 반영되며 재고는 차감되지 않습니다. 이후 배송 완료 시 잔액에서 자동 차감할 수 있습니다.
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">결제일</label>
+                <input id="ppDate" type="date" value="${todayISO()}" class="w-full border border-[#D1D6DB] px-2.5 py-2 rounded-[6px] text-xs font-bold bg-[#F8F9FA] tabular-nums" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">결제 방식</label>
+                <select id="ppPayType" class="w-full border border-[#D1D6DB] px-2.5 py-2 rounded-[6px] text-xs font-bold bg-[#F8F9FA]">
+                  <option value="카드" selected>카드</option>
+                  <option value="계좌이체">계좌이체</option>
+                  <option value="현금">현금</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">선결제 금액 (원)</label>
+              <input id="ppAmount" type="number" inputmode="numeric" placeholder="예: 800000" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-right font-bold text-sm bg-white tabular-nums" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">명세표 품목명 (거래명세표 인쇄용)</label>
+              <input id="ppLabel" type="text" value="생수 대금 선결제" placeholder="예: 생수 대금 선결제" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-xs bg-white" />
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">메모 (선택)</label>
+              <input id="ppMemo" type="text" placeholder="예: 연말 카드 한도 선결제" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-xs bg-[#F8F9FA]" />
+            </div>
+            <button type="button" id="ppSaveBtn" class="w-full py-2.5 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm">선결제 등록</button>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-xs font-bold text-[#191F28]">선결제 · 차감 내역 (${historyRecs.length}건)</span>
+              <span class="text-[10px] text-[#8B95A1]">최신순</span>
+            </div>
+            ${historyRecs.length === 0 ? `
+              <div class="bg-[#F8F9FA] border border-dashed border-[#D1D6DB] rounded-[8px] py-6 text-center text-xs text-[#8B95A1]">
+                등록된 선결제 또는 차감 내역이 없습니다.
+              </div>
+            ` : `
+              <div class="border border-[#E5E8EB] rounded-[8px] divide-y divide-[#F2F4F6] bg-white overflow-hidden">
+                ${historyRecs.map(r => {
+                  const isDep = !!r.isPrepaidDeposit;
+                  const amtText = isDep ? `+${money(num(r.totalAmount))}` : `-${money(num(r.prepaidUsed))}`;
+                  const descParts = [];
+                  if (isDep) {
+                    descParts.push(escapeHtml(r.prepaidLabel || '생수 대금 선결제'));
+                  } else {
+                    if (num(r.qty189) > 0) descParts.push(`18.9L ${num(r.qty189)}통`);
+                    (r.extraItems || []).forEach(ex => descParts.push(`${escapeHtml(ex.name)} ${num(ex.qty)}개`));
+                  }
+                  return `
+                    <div class="p-2.5 flex items-center justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isDep ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'bg-[#F2F4F6] text-[#4E5968]'}">${isDep ? '선결제' : '납품차감'}</span>
+                          <span class="text-xs font-bold text-[#191F28] tabular-nums">${r.date}</span>
+                          ${isDep ? `<span class="text-[10px] text-[#6B7684]">${escapeHtml(r.paymentType || '카드')}</span>` : ''}
+                        </div>
+                        <div class="text-xs text-[#333D4B] mt-0.5 truncate">${descParts.join(' · ') || '납품 내역'}</div>
+                        ${r.memo ? `<div class="text-[10px] text-[#8B95A1] truncate">${escapeHtml(r.memo)}</div>` : ''}
+                      </div>
+                      <div class="text-right shrink-0 flex flex-col items-end gap-1">
+                        <span class="text-xs font-bold tabular-nums ${isDep ? 'text-[#2563EB]' : 'text-[#4E5968]'}">${amtText}</span>
+                        ${isDep ? `
+                          <div class="flex items-center gap-1">
+                            <button type="button" data-pp-pdf="${r.id}" class="px-2 py-0.5 rounded bg-[#191F28] hover:bg-[#2C3540] text-white text-[10px] font-bold">명세표</button>
+                            <button type="button" data-pp-del="${r.id}" class="px-2 py-0.5 rounded bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] text-[10px] font-bold">삭제</button>
+                          </div>
+                        ` : `
+                          <button type="button" data-pp-open="${r.id}" class="px-2 py-0.5 rounded bg-[#F2F4F6] text-[#6B7684] text-[10px] font-bold">전표</button>
+                        `}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <button type="button" onclick="closeCustomModal()" class="w-full py-2.5 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-xs">닫기</button>
+        </div>
+      `);
+
+      const amtEl = document.getElementById('ppAmount');
+      if (amtEl) bindAutoSelectInput(amtEl);
+
+      document.getElementById('ppSaveBtn').onclick = () => {
+        const dateStr = document.getElementById('ppDate').value || todayISO();
+        const payType = document.getElementById('ppPayType').value || '카드';
+        const amount = Math.max(0, num(document.getElementById('ppAmount').value));
+        const label = (document.getElementById('ppLabel').value || '').trim() || '생수 대금 선결제';
+        const memo = (document.getElementById('ppMemo').value || '').trim();
+
+        if (amount <= 0) {
+          showToast('선결제 금액을 입력해 주세요.');
+          return;
+        }
+
+        const rec = {
+          id: uid(),
+          date: dateStr,
+          isOneTime: false,
+          isPrepaidDeposit: true,
+          prepaidLabel: label,
+          scheduleId: '',
+          clientId: client.id,
+          clientName: client.name,
+          qty189: 0,
+          price189: 0,
+          emptyReturned: 0,
+          extraItems: [],
+          totalAmount: amount,
+          paymentType: payType,
+          paid: true,
+          paidAmount: amount,
+          paidAt: dateStr,
+          memo,
+          stockDelta: 0,
+          createdAt: Date.now()
+        };
+
+        state.deliveryRecords.push(rec);
+        client.prepaidBalance = num(client.prepaidBalance) + amount;
+        persistClients();
+        persistDeliveryData();
+        renderApp();
+        showToast(`${client.name} 선결제 ${money(amount)} 등록 완료`);
+        renderPrepaidModal();
+      };
+
+      document.getElementById('ppManualAdjustBtn').onclick = () => {
+        openCustomModal(`
+          <div class="bg-white rounded-[12px] p-4 w-full max-w-xs border border-[#E5E8EB] space-y-3">
+            <div class="text-sm font-bold text-[#191F28]">선결제 잔액 직접 수정</div>
+            <div class="text-xs text-[#6B7684]">매출 전표는 변경하지 않고 현재 남은 예치금 잔액만 조정합니다.</div>
+            <input id="ppManualVal" type="number" inputmode="numeric" value="${num(client.prepaidBalance)}" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-right font-bold text-sm tabular-nums" />
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="ppManualCancel" class="py-2 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-xs">취소</button>
+              <button type="button" id="ppManualApply" class="py-2 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs">저장</button>
+            </div>
+          </div>
+        `);
+        const mInp = document.getElementById('ppManualVal');
+        if (mInp) bindAutoSelectInput(mInp);
+        document.getElementById('ppManualCancel').onclick = () => renderPrepaidModal();
+        document.getElementById('ppManualApply').onclick = () => {
+          client.prepaidBalance = Math.max(0, num(mInp.value));
+          persistClients();
+          renderApp();
+          showToast(`선결제 잔액이 ${money(client.prepaidBalance)}으로 조정되었습니다.`);
+          renderPrepaidModal();
+        };
+      };
+
+      document.querySelectorAll('[data-pp-pdf]').forEach(btn => {
+        btn.onclick = () => {
+          const rid = Number(btn.dataset.ppPdf);
+          const rec = state.deliveryRecords.find(x => x.id === rid);
+          if (!rec) return;
+          closeCustomModal();
+          openTransactionStatementPdfModal({
+            client,
+            fallbackName: client.name,
+            periodStart: rec.date,
+            periodEnd: rec.date,
+            records: [rec]
+          });
+        };
+      });
+
+      document.querySelectorAll('[data-pp-del]').forEach(btn => {
+        btn.onclick = () => {
+          const rid = Number(btn.dataset.ppDel);
+          const rec = state.deliveryRecords.find(x => x.id === rid);
+          if (!rec) return;
+          showConfirmModal({
+            title: '선결제 등록 취소',
+            message: `${rec.date} 선결제 ${money(rec.totalAmount)} 기록을 삭제할까요?
+매출 기록과 선결제 잔액에서 함께 차감됩니다.`,
+            confirmText: '삭제하기',
+            danger: true,
+            onConfirm: () => {
+              client.prepaidBalance = Math.max(0, num(client.prepaidBalance) - num(rec.totalAmount));
+              state.deliveryRecords = state.deliveryRecords.filter(x => x.id !== rid);
+              persistClients();
+              persistDeliveryData();
+              renderApp();
+              showToast('선결제 기록이 삭제되고 잔액이 복구되었습니다.');
+              renderPrepaidModal();
+            }
+          });
+        };
+      });
+
+      document.querySelectorAll('[data-pp-open]').forEach(btn => {
+        btn.onclick = () => {
+          const rid = Number(btn.dataset.ppOpen);
+          closeCustomModal();
+          openDeliveryRecordMenu(rid);
+        };
+      });
+    }
+
+    renderPrepaidModal();
   }
 
   function onClientSearchInput(val) {
@@ -3452,13 +3702,19 @@
   }
 
   function renderDoneDeliveryCard(r) {
+    const isPrepaidDep = !!r.isPrepaidDeposit;
+    const prepaidUsed = num(r.prepaidUsed);
     const extraText = (r.extraItems || []).map(x => `${x.name} ${x.qty}개`).join(', ');
     const qtyParts = [];
-    if (num(r.qty189) > 0 || !extraText) {
-      qtyParts.push(`18.9L <strong>${num(r.qty189)}통</strong>${!r.isOneTime ? ` (빈통회수 ${num(r.emptyReturned)}개)` : ''}`);
-    }
-    if (extraText) {
-      qtyParts.push(`<span class="text-[#2563EB] font-semibold">${qtyParts.length ? '+ ' : ''}${escapeHtml(extraText)}</span>`);
+    if (isPrepaidDep) {
+      qtyParts.push(`<span class="text-[#1D4ED8] font-semibold">${escapeHtml(r.prepaidLabel || '생수 대금 선결제')}</span> <span class="text-[#8B95A1]">(재고 변동 없음)</span>`);
+    } else {
+      if (num(r.qty189) > 0 || !extraText) {
+        qtyParts.push(`18.9L <strong>${num(r.qty189)}통</strong>${!r.isOneTime ? ` (빈통회수 ${num(r.emptyReturned)}개)` : ''}`);
+      }
+      if (extraText) {
+        qtyParts.push(`<span class="text-[#2563EB] font-semibold">${qtyParts.length ? '+ ' : ''}${escapeHtml(extraText)}</span>`);
+      }
     }
 
     const rem = getRecordUnpaidAmount(r);
@@ -3466,12 +3722,14 @@
     const isPartial = !r.paid && paidAmt > 0;
 
     return `
-      <div class="bg-[#F0FDF4] rounded-[12px] border border-[#BBF7D0] p-3.5 space-y-1.5">
+      <div class="${isPrepaidDep ? 'bg-[#EFF6FF] border-[#BFDBFE]' : 'bg-[#F0FDF4] border-[#BBF7D0]'} rounded-[12px] border p-3.5 space-y-1.5">
         <div class="flex items-start justify-between gap-2">
           <div>
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="font-bold text-sm text-[#191F28]">${escapeHtml(r.clientName)}</span>
               ${r.isOneTime ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#F0FDFA] text-[#0F766E]">1회성</span>` : ''}
+              ${isPrepaidDep ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#2563EB] text-white">선결제</span>` : ''}
+              ${prepaidUsed > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] tabular-nums">선결제 차감 -${money(prepaidUsed)}</span>` : ''}
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
                 r.paid
                   ? 'bg-[#DCFCE7] text-[#166534]'
@@ -3483,7 +3741,7 @@
             <div class="text-xs text-[#6B7684] mt-1">${qtyParts.join(' ')}</div>
           </div>
           <div class="text-right shrink-0">
-            <div class="text-sm font-bold text-[#15803D]">${money(r.totalAmount)}</div>
+            <div class="text-sm font-bold tabular-nums ${isPrepaidDep ? 'text-[#1D4ED8]' : 'text-[#15803D]'}">${money(r.totalAmount)}</div>
             <button type="button" onclick="openDeliveryRecordMenu(${r.id})" class="mt-1 px-2 py-0.5 rounded-[6px] bg-white border border-[#E5E8EB] text-[11px] font-bold text-[#6B7684]">관리</button>
           </div>
         </div>
@@ -4328,6 +4586,9 @@
       : (planned?.extraItems || []);
     const hasInitialExtra = prefilledExtras.length > 0 || isPet || (isOneTime && defaultQty189 === 0);
     const clientUnpaidTotal = getClientTotalUnpaid(isOneTime ? null : clientId, cName);
+    const prevPrepaidUsed = editingRecord ? num(editingRecord.prepaidUsed) : 0;
+    const availPrepaid = (client && !isOneTime) ? (num(client.prepaidBalance) + prevPrepaidUsed) : 0;
+    const defaultUsePrepaid = editingRecord ? (prevPrepaidUsed > 0) : (availPrepaid > 0);
 
     openCustomModal(`
       <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3.5 max-h-[92vh] overflow-y-auto">
@@ -4435,8 +4696,21 @@
           <span class="text-sm font-bold ${clientUnpaidTotal > 0 ? 'text-[#B91C1C]' : 'text-[#6B7684]'}">${money(clientUnpaidTotal)}</span>
         </div>
 
+        ${availPrepaid > 0 ? `
+          <div class="bg-[#EFF6FF] border border-[#BFDBFE] rounded-[10px] p-3 space-y-2">
+            <label class="flex items-center justify-between gap-2 cursor-pointer">
+              <div class="flex items-center gap-2">
+                <input type="checkbox" id="cdUsePrepaid" ${defaultUsePrepaid ? 'checked' : ''} class="w-4 h-4 accent-[#2563EB]" />
+                <span class="text-xs font-bold text-[#1D4ED8]">선결제 잔액에서 차감</span>
+              </div>
+              <span class="text-xs font-bold text-[#2563EB] tabular-nums">잔액 ${money(availPrepaid)}</span>
+            </label>
+            <div id="cdPrepaidSummary" class="text-[11px] text-[#333D4B] pt-1.5 border-t border-[#DBEAFE] space-y-0.5 tabular-nums"></div>
+          </div>
+        ` : ''}
+
         <div class="flex items-center justify-between bg-[#F8F9FA] text-[#191F28] border border-[#E5E8EB] rounded-[10px] px-4 py-3">
-          <span class="text-xs font-semibold text-[#6B7684]">총 납품 매출</span>
+          <span id="cdTotalAmtLabel" class="text-xs font-semibold text-[#6B7684]">총 납품 매출</span>
           <span id="cdTotalAmt" class="text-xl font-bold text-[#2563EB] tabular-nums">0원</span>
         </div>
 
@@ -4490,7 +4764,30 @@
         }
       });
 
-      document.getElementById('cdTotalAmt').innerText = money(total);
+      const usePrepaidEl = document.getElementById('cdUsePrepaid');
+      const usePrepaid = !!(usePrepaidEl && usePrepaidEl.checked);
+      const prepaidDeduct = usePrepaid ? Math.min(availPrepaid, total) : 0;
+      const netTotal = Math.max(0, total - prepaidDeduct);
+
+      const ppSumEl = document.getElementById('cdPrepaidSummary');
+      const totalLabelEl = document.getElementById('cdTotalAmtLabel');
+      if (ppSumEl) {
+        if (usePrepaid) {
+          ppSumEl.classList.remove('hidden');
+          const remainAfter = Math.max(0, availPrepaid - prepaidDeduct);
+          ppSumEl.innerHTML = `
+            <div class="flex justify-between"><span>납품 환산액</span><span class="font-semibold">${money(total)}</span></div>
+            <div class="flex justify-between text-[#1D4ED8]"><span>선결제 차감</span><span class="font-bold">-${money(prepaidDeduct)}</span></div>
+            <div class="flex justify-between text-[#6B7684]"><span>차감 후 남은 잔액</span><span class="font-bold text-[#191F28]">${money(remainAfter)}</span></div>
+          `;
+        } else {
+          ppSumEl.classList.add('hidden');
+        }
+      }
+      if (totalLabelEl) {
+        totalLabelEl.innerText = usePrepaid ? '추가 청구 매출 (차감 후)' : '총 납품 매출';
+      }
+      document.getElementById('cdTotalAmt').innerText = money(netTotal);
 
       if (activeExtraCount > 0) {
         extraBadge.classList.remove('hidden');
@@ -4508,7 +4805,7 @@
         const deltaStr = delta > 0 ? `+${delta}` : String(delta);
         document.getElementById('cdStockPreview').innerText = `반영 후 통재고: ${nextStock}개 (${deltaStr})`;
       }
-      return total;
+      return { grossTotal: total, prepaidDeduct, netTotal };
     }
 
     function handleQty189Change(newVal) {
@@ -4567,6 +4864,17 @@
       el.addEventListener('input', recalcDeliveryModal);
     });
 
+    const usePrepaidCheck = document.getElementById('cdUsePrepaid');
+    if (usePrepaidCheck) {
+      usePrepaidCheck.addEventListener('change', () => {
+        const calc = recalcDeliveryModal();
+        if (usePrepaidCheck.checked && calc.netTotal === 0) {
+          isPaid = true;
+          updatePaidUI();
+        }
+      });
+    }
+
     payTypeEl.onchange = () => {
       isPaid = payTypeEl.value !== '월말정산';
       updatePaidUI();
@@ -4618,7 +4926,11 @@
         return;
       }
 
-      const totalAmount = recalcDeliveryModal();
+      const calcRes = recalcDeliveryModal();
+      const totalAmount = calcRes.netTotal;
+      const prepaidUsed = calcRes.prepaidDeduct;
+      const grossAmount = calcRes.grossTotal;
+      const finalPaid = totalAmount === 0 ? true : isPaid;
       const newDelta = (client && !isPet) ? (q189 - emp) : 0;
 
       if (client && !isPet) {
@@ -4627,6 +4939,11 @@
           : parseClientNum(client.stock);
         const nextStock = Math.max(0, baseStock + newDelta);
         client.stock = String(nextStock);
+        clientUpdated = true;
+      }
+
+      if (client && !isOneTime && (prepaidUsed > 0 || prevPrepaidUsed > 0)) {
+        client.prepaidBalance = Math.max(0, availPrepaid - prepaidUsed);
         clientUpdated = true;
       }
 
@@ -4646,10 +4963,11 @@
         emptyReturned: emp,
         extraItems,
         totalAmount,
+        ...(prepaidUsed > 0 ? { prepaidUsed, grossAmount } : {}),
         paymentType: payTypeEl.value,
-        paid: isPaid,
-        paidAmount: isPaid ? totalAmount : (editingRecord ? Math.min(totalAmount, num(editingRecord.paidAmount)) : 0),
-        paidAt: isPaid ? (editingRecord?.paidAt || todayISO()) : '',
+        paid: finalPaid,
+        paidAmount: finalPaid ? totalAmount : (editingRecord ? Math.min(totalAmount, num(editingRecord.paidAmount)) : 0),
+        paidAt: finalPaid ? (editingRecord?.paidAt || todayISO()) : '',
         memo: (document.getElementById('cdMemo').value || '').trim(),
         stockDelta: newDelta,
         createdAt: editingRecord ? editingRecord.createdAt : Date.now()
@@ -4668,43 +4986,84 @@
       renderApp();
     };
 
+    const initCalc = recalcDeliveryModal();
+    if (defaultUsePrepaid && initCalc.netTotal === 0) {
+      isPaid = true;
+    }
     updatePaidUI();
-    recalcDeliveryModal();
   }
 
   function openDeliveryRecordMenu(recordId) {
     const rec = state.deliveryRecords.find(r => r.id === recordId);
     if (!rec) return;
     const rem = getRecordUnpaidAmount(rec);
+    const isPrepaidDep = !!rec.isPrepaidDeposit;
+    const prepaidUsed = num(rec.prepaidUsed);
 
     openCustomModal(`
       <div class="bg-white rounded-[12px] p-5 w-full max-w-xs border border-[#E5E8EB] space-y-2.5 text-center">
         <div class="text-base font-bold text-[#191F28]">${escapeHtml(rec.clientName)}</div>
-        <div class="text-xs text-[#6B7684] pb-1">${rec.date} · 총 ${money(rec.totalAmount)} (${rec.paid ? '수금완료' : `미수잔액 ${money(rem)}`})</div>
-        <button type="button" id="drTogglePaid" class="w-full py-3 rounded-[8px] ${rec.paid ? 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]' : 'bg-[#15803D] hover:bg-[#166534] text-white'} font-bold text-sm ">
-          ${rec.paid ? '미수금으로 변경' : '✅ 전액 수금 완료 처리'}
-        </button>
-        <button type="button" id="drEdit" class="w-full py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm">내역 수정</button>
-        <button type="button" id="drDel" class="w-full py-3 rounded-[8px] bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] font-bold text-sm">배송 취소 (통재고 복구)</button>
+        <div class="text-xs text-[#6B7684] pb-1">
+          ${rec.date} · ${isPrepaidDep ? `선결제 ${money(rec.totalAmount)}` : `총 ${money(rec.totalAmount)}${prepaidUsed > 0 ? ` (선결제 차감 -${money(prepaidUsed)})` : ''}`} (${rec.paid ? '수금완료' : `미수잔액 ${money(rem)}`})
+        </div>
+        ${!isPrepaidDep ? `
+          <button type="button" id="drTogglePaid" class="w-full py-3 rounded-[8px] ${rec.paid ? 'bg-[#FFFBEB] text-[#92400E] border border-[#FDE68A]' : 'bg-[#15803D] hover:bg-[#166534] text-white'} font-bold text-sm ">
+            ${rec.paid ? '미수금으로 변경' : '✅ 전액 수금 완료 처리'}
+          </button>
+          <button type="button" id="drEdit" class="w-full py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm">내역 수정</button>
+        ` : `
+          <button type="button" id="drPrepaidPdf" class="w-full py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm">선결제 거래명세표 PDF</button>
+          <button type="button" id="drPrepaidManage" class="w-full py-3 rounded-[8px] bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] font-bold text-sm">선결제 관리 열기</button>
+        `}
+        <button type="button" id="drDel" class="w-full py-3 rounded-[8px] bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] font-bold text-sm">${isPrepaidDep ? '선결제 취소 (잔액 복구)' : (prepaidUsed > 0 ? '배송 취소 (통재고·선결제 복구)' : '배송 취소 (통재고 복구)')}</button>
         <button type="button" id="drStatement" class="w-full py-3 rounded-[8px] bg-[#191F28] hover:bg-[#2C3540] text-white font-bold text-sm">거래내역 / 원장 보기</button>
         <button type="button" onclick="closeCustomModal()" class="w-full py-2.5 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-sm">닫기</button>
       </div>
     `);
 
-    document.getElementById('drTogglePaid').onclick = () => {
-      rec.paid = !rec.paid;
-      rec.paidAmount = rec.paid ? num(rec.totalAmount) : 0;
-      rec.paidAt = rec.paid ? todayISO() : '';
-      persistDeliveryData();
-      closeCustomModal();
-      showToast(rec.paid ? '✅ 수금 완료로 처리되었습니다.' : '미수금 상태로 변경되었습니다.');
-      renderApp();
-    };
+    const toggleBtn = document.getElementById('drTogglePaid');
+    if (toggleBtn) {
+      toggleBtn.onclick = () => {
+        rec.paid = !rec.paid;
+        rec.paidAmount = rec.paid ? num(rec.totalAmount) : 0;
+        rec.paidAt = rec.paid ? todayISO() : '';
+        persistDeliveryData();
+        closeCustomModal();
+        showToast(rec.paid ? '✅ 수금 완료로 처리되었습니다.' : '미수금 상태로 변경되었습니다.');
+        renderApp();
+      };
+    }
 
-    document.getElementById('drEdit').onclick = () => {
-      closeCustomModal();
-      openCompleteDeliveryModal(rec.clientId, rec.date, rec);
-    };
+    const editBtn = document.getElementById('drEdit');
+    if (editBtn) {
+      editBtn.onclick = () => {
+        closeCustomModal();
+        openCompleteDeliveryModal(rec.clientId, rec.date, rec);
+      };
+    }
+
+    const ppPdfBtn = document.getElementById('drPrepaidPdf');
+    if (ppPdfBtn) {
+      ppPdfBtn.onclick = () => {
+        const client = state.clients.find(c => c.id === rec.clientId) || null;
+        closeCustomModal();
+        openTransactionStatementPdfModal({
+          client,
+          fallbackName: rec.clientName,
+          periodStart: rec.date,
+          periodEnd: rec.date,
+          records: [rec]
+        });
+      };
+    }
+
+    const ppManageBtn = document.getElementById('drPrepaidManage');
+    if (ppManageBtn) {
+      ppManageBtn.onclick = () => {
+        closeCustomModal();
+        if (rec.clientId) openClientPrepaidModal(rec.clientId);
+      };
+    }
 
     document.getElementById('drStatement').onclick = () => {
       closeCustomModal();
@@ -4714,19 +5073,34 @@
     document.getElementById('drDel').onclick = () => {
       closeCustomModal();
       showConfirmModal({
-        title: '배송 완료 취소',
-        message: `${rec.clientName} (${rec.date}) 배송 기록을 삭제할까요?\n반영된 거래처 통재고도 함께 되돌려집니다.`,
+        title: isPrepaidDep ? '선결제 등록 취소' : '배송 완료 취소',
+        message: isPrepaidDep
+          ? `${rec.clientName} (${rec.date}) 선결제 ${money(rec.totalAmount)} 기록을 삭제할까요?\n선결제 잔액에서도 함께 차감됩니다.`
+          : `${rec.clientName} (${rec.date}) 배송 기록을 삭제할까요?\n반영된 거래처 통재고${prepaidUsed > 0 ? ' 및 선결제 차감액' : ''}도 함께 되돌려집니다.`,
         confirmText: '삭제하기',
         danger: true,
         onConfirm: () => {
           const client = state.clients.find(c => c.id === rec.clientId);
-          if (client && rec.stockDelta) {
-            client.stock = String(Math.max(0, parseClientNum(client.stock) - num(rec.stockDelta)));
-            persistClients();
+          let clientChanged = false;
+          if (client) {
+            if (isPrepaidDep) {
+              client.prepaidBalance = Math.max(0, num(client.prepaidBalance) - num(rec.totalAmount));
+              clientChanged = true;
+            } else {
+              if (rec.stockDelta) {
+                client.stock = String(Math.max(0, parseClientNum(client.stock) - num(rec.stockDelta)));
+                clientChanged = true;
+              }
+              if (prepaidUsed > 0) {
+                client.prepaidBalance = num(client.prepaidBalance) + prepaidUsed;
+                clientChanged = true;
+              }
+            }
+            if (clientChanged) persistClients();
           }
           state.deliveryRecords = state.deliveryRecords.filter(r => r.id !== rec.id);
           persistDeliveryData();
-          showToast('배송 기록이 취소되고 통재고가 복구되었습니다.');
+          showToast(isPrepaidDep ? '선결제 기록이 취소되고 잔액이 복구되었습니다.' : '배송 기록이 취소되고 복구되었습니다.');
           renderApp();
         }
       });
@@ -4952,6 +5326,8 @@
                     <div onclick="openDeliveryRecordMenu(${r.id})" class="cursor-pointer flex items-center justify-between text-xs py-1 px-2 rounded-[6px] bg-white border border-[#F2F4F6]">
                       <div class="truncate">
                         <span class="font-bold text-[#191F28]">${escapeHtml(r.clientName)}</span>
+                        ${r.isPrepaidDeposit ? `<span class="text-[10px] ml-1 px-1.5 py-0.5 rounded bg-[#EFF6FF] text-[#1D4ED8] font-bold">선결제</span>` : ''}
+                        ${num(r.prepaidUsed) > 0 ? `<span class="text-[10px] ml-1 px-1.5 py-0.5 rounded bg-[#F2F4F6] text-[#4E5968] font-bold tabular-nums">선결제차감 -${money(num(r.prepaidUsed))}</span>` : ''}
                         <span class="text-[10px] ml-1 px-1.5 py-0.5 rounded ${
                           r.paid
                             ? 'bg-[#F0FDF4] text-[#15803D]'
@@ -5276,7 +5652,7 @@
                 <span class="px-2 py-0.5 rounded-full bg-[#F2F4F6] text-[#333D4B] text-[10px] font-bold">${escapeHtml(closingLabel)}</span>
               </div>
               <div class="text-[11px] text-[#6B7684] mt-0.5">
-                ${client?.phone ? `${escapeHtml(client.phone)} · ` : ''}현재 총 누적 미수: <strong class="text-[#DC2626]">${money(totalUnpaidAll)}</strong>
+                ${client?.phone ? `${escapeHtml(client.phone)} · ` : ''}현재 총 누적 미수: <strong class="text-[#DC2626]">${money(totalUnpaidAll)}</strong>${num(client?.prepaidBalance) > 0 ? ` · 선결제 잔액: <strong class="text-[#2563EB] tabular-nums">${money(num(client.prepaidBalance))}</strong>` : ''}
               </div>
             </div>
             <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
@@ -5350,8 +5726,13 @@
                   (r.extraItems || []).forEach(ex => {
                     lines.push(`${escapeHtml(ex.name)} <b>${num(ex.qty)}개</b> × ${num(ex.price).toLocaleString()}원`);
                   });
-                  if (lines.length === 0 && num(r.emptyReturned) > 0) {
+                  if (r.isPrepaidDeposit) {
+                    lines.push(`<span class="text-[#1D4ED8] font-bold">[선결제]</span> ${escapeHtml(r.prepaidLabel || '생수 대금 선결제')}`);
+                  } else if (lines.length === 0 && num(r.emptyReturned) > 0) {
                     lines.push(`빈통만 회수 (${num(r.emptyReturned)}개)`);
+                  }
+                  if (num(r.prepaidUsed) > 0) {
+                    lines.push(`<span class="text-[#1D4ED8] font-semibold">선결제 차감 -${money(num(r.prepaidUsed))}</span>`);
                   }
 
                   return `
@@ -6334,6 +6715,21 @@
     const detailRows = [];
 
     records.forEach(r => {
+      if (r.isPrepaidDeposit) {
+        const dispName = r.prepaidLabel || '생수 대금 선결제';
+        const unitPrice = num(r.totalAmount);
+        const key = `${dispName}__${unitPrice}`;
+        if (!itemGroupMap.has(key)) {
+          itemGroupMap.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+        }
+        const g = itemGroupMap.get(key);
+        g.qty += 1;
+        g.total += unitPrice;
+        detailRows.push({ date: r.date, name: dispName, qty: 1, note: r.memo || '선결제' });
+        return;
+      }
+      const ppUsed = num(r.prepaidUsed);
+      const noteText = ppUsed > 0 ? (r.memo ? `${r.memo} (선결제 차감)` : '선결제 차감') : (r.memo || '');
       if (num(r.qty189) > 0) {
         const dispName = getItemStatementName('18.9L');
         const unitPrice = num(r.price189);
@@ -6344,7 +6740,7 @@
         const g = itemGroupMap.get(key);
         g.qty += num(r.qty189);
         g.total += num(r.qty189) * unitPrice;
-        detailRows.push({ date: r.date, name: dispName, qty: num(r.qty189), note: r.memo || '' });
+        detailRows.push({ date: r.date, name: dispName, qty: num(r.qty189), note: noteText });
       }
       (r.extraItems || []).forEach(ex => {
         if (num(ex.qty) > 0) {
@@ -6357,9 +6753,18 @@
           const g = itemGroupMap.get(key);
           g.qty += num(ex.qty);
           g.total += num(ex.qty) * unitPrice;
-          detailRows.push({ date: r.date, name: dispName, qty: num(ex.qty), note: r.memo || '' });
+          detailRows.push({ date: r.date, name: dispName, qty: num(ex.qty), note: noteText });
         }
       });
+      if (ppUsed > 0) {
+        const dKey = '__PREPAID_DEDUCT__';
+        if (!itemGroupMap.has(dKey)) {
+          itemGroupMap.set(dKey, { name: '선결제 차감', qty: 1, unitPrice: 0, total: 0 });
+        }
+        const dg = itemGroupMap.get(dKey);
+        dg.total -= ppUsed;
+        dg.unitPrice = dg.total;
+      }
     });
 
     const summaryRows = Array.from(itemGroupMap.values()).map(g => {
