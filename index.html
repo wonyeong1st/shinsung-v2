@@ -2847,7 +2847,7 @@
           <div class="bg-white border border-[#E5E8EB] rounded-[10px] p-3.5 space-y-2.5">
             <div class="text-xs font-bold text-[#191F28]">새 선결제 등록</div>
             <div class="text-[11px] text-[#6B7684] leading-relaxed">
-              등록 시 결제일 매출(수금완료)로 바로 반영되며 재고는 차감되지 않습니다. 이후 배송 완료 시 잔액에서 자동 차감할 수 있습니다.
+              명세표에 인쇄할 품목과 수량을 선택하면 금액만 결제일 매출과 선결제 잔액에 반영되며, 실제 재고와 통재고는 변동되지 않습니다.
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
@@ -2863,17 +2863,50 @@
                 </select>
               </div>
             </div>
+
+            <div class="border border-[#E5E8EB] rounded-[8px] bg-[#F8F9FA] p-2.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-[#333D4B]">명세표 인쇄 품목 선택 (재고 미반영)</span>
+                <span id="ppItemsSumBadge" class="text-[11px] font-bold text-[#2563EB] tabular-nums">품목 합계 0원</span>
+              </div>
+              <div id="ppItemsWrap" class="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                ${state.items.map((it, idx) => {
+                  const defaultP = it.name === '18.9L'
+                    ? parseClientNum(client.price)
+                    : (client.customItemPrices && client.customItemPrices[it.name] !== undefined
+                        ? num(client.customItemPrices[it.name])
+                        : 0);
+                  return `
+                    <div class="bg-white border border-[#E5E8EB] rounded-[8px] p-2 flex items-center justify-between gap-2">
+                      <div class="min-w-0 flex-1">
+                        <div class="text-xs font-bold text-[#191F28] truncate">${escapeHtml(it.name)}</div>
+                        <div class="flex items-center gap-1 mt-1">
+                          <span class="text-[10px] text-[#8B95A1]">단가</span>
+                          <input data-pp-price="${idx}" data-pp-name="${escapeHtml(it.name)}" type="number" inputmode="numeric" value="${defaultP}" class="w-20 border border-[#E5E8EB] px-1.5 py-0.5 rounded text-right text-xs font-bold bg-[#F8F9FA] tabular-nums" />
+                          <span class="text-[10px] text-[#8B95A1]">원</span>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-pp-step="-1" data-pp-idx="${idx}" class="pp-qty-btn w-7 h-7 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">−</button>
+                        <input data-pp-qty="${idx}" data-pp-name="${escapeHtml(it.name)}" type="number" inputmode="numeric" value="0" class="w-12 border border-[#D1D6DB] py-1 px-1.5 rounded-[6px] text-right font-bold text-xs bg-white tabular-nums" />
+                        <button type="button" data-pp-step="1" data-pp-idx="${idx}" class="pp-qty-btn w-7 h-7 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">+</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
             <div>
-              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">선결제 금액 (원)</label>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[11px] font-semibold text-[#6B7684]">선결제 금액 (원)</label>
+                <span class="text-[10px] text-[#8B95A1]">품목 선택 시 자동 합산 · 직접 입력 가능</span>
+              </div>
               <input id="ppAmount" type="number" inputmode="numeric" placeholder="예: 800000" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-right font-bold text-sm bg-white tabular-nums" />
             </div>
             <div>
-              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">명세표 품목명 (거래명세표 인쇄용)</label>
-              <input id="ppLabel" type="text" value="생수 대금 선결제" placeholder="예: 생수 대금 선결제" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-xs bg-white" />
-            </div>
-            <div>
-              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">메모 (선택)</label>
-              <input id="ppMemo" type="text" placeholder="예: 연말 카드 한도 선결제" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-xs bg-[#F8F9FA]" />
+              <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">비고 / 메모 (선택 · 명세표 비고란에도 표시)</label>
+              <input id="ppMemo" type="text" placeholder="예: 비워두면 명세표 비고란도 비어 인쇄됨" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-xs bg-[#F8F9FA]" />
             </div>
             <button type="button" id="ppSaveBtn" class="w-full py-2.5 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm">선결제 등록</button>
           </div>
@@ -2933,25 +2966,75 @@
       `);
 
       const amtEl = document.getElementById('ppAmount');
+      const itemsWrap = document.getElementById('ppItemsWrap');
+      const sumBadge = document.getElementById('ppItemsSumBadge');
       if (amtEl) bindAutoSelectInput(amtEl);
+
+      function collectPrepaidItems() {
+        const list = [];
+        let sum = 0;
+        if (!itemsWrap) return { list, sum };
+        itemsWrap.querySelectorAll('input[data-pp-qty]').forEach(qInp => {
+          const idx = qInp.dataset.ppQty;
+          const q = Math.max(0, num(qInp.value));
+          const pInp = itemsWrap.querySelector(`input[data-pp-price="${idx}"]`);
+          const p = Math.max(0, num(pInp?.value));
+          if (q > 0) {
+            list.push({ name: qInp.dataset.ppName, qty: q, price: p });
+            sum += q * p;
+          }
+        });
+        return { list, sum };
+      }
+
+      function syncPrepaidItemsTotal(updateAmountInput = true) {
+        const { sum } = collectPrepaidItems();
+        if (sumBadge) sumBadge.innerText = `품목 합계 ${money(sum)}`;
+        if (updateAmountInput && amtEl && sum > 0) {
+          amtEl.value = sum;
+        }
+      }
+
+      if (itemsWrap) {
+        itemsWrap.querySelectorAll('.pp-qty-btn').forEach(btn => {
+          btn.onclick = () => {
+            const idx = btn.dataset.ppIdx;
+            const step = Number(btn.dataset.ppStep);
+            const inp = itemsWrap.querySelector(`input[data-pp-qty="${idx}"]`);
+            if (!inp) return;
+            inp.value = Math.max(0, num(inp.value) + step);
+            syncPrepaidItemsTotal(true);
+          };
+        });
+        itemsWrap.querySelectorAll('input[type="number"]').forEach(el => {
+          bindAutoSelectInput(el);
+          el.addEventListener('input', () => syncPrepaidItemsTotal(true));
+        });
+      }
 
       document.getElementById('ppSaveBtn').onclick = () => {
         const dateStr = document.getElementById('ppDate').value || todayISO();
         const payType = document.getElementById('ppPayType').value || '카드';
-        const amount = Math.max(0, num(document.getElementById('ppAmount').value));
-        const label = (document.getElementById('ppLabel').value || '').trim() || '생수 대금 선결제';
+        const { list: prepaidItems, sum: itemsSum } = collectPrepaidItems();
+        const rawAmt = Math.max(0, num(document.getElementById('ppAmount').value));
+        const amount = rawAmt > 0 ? rawAmt : itemsSum;
         const memo = (document.getElementById('ppMemo').value || '').trim();
 
         if (amount <= 0) {
-          showToast('선결제 금액을 입력해 주세요.');
+          showToast('품목 수량 또는 선결제 금액을 입력해 주세요.');
           return;
         }
+
+        const label = prepaidItems.length > 0
+          ? prepaidItems.map(it => `${it.name} ${it.qty}${it.name === '18.9L' ? '통' : '개'}`).join(' · ')
+          : '생수 대금 선결제';
 
         const rec = {
           id: uid(),
           date: dateStr,
           isOneTime: false,
           isPrepaidDeposit: true,
+          prepaidItems,
           prepaidLabel: label,
           scheduleId: '',
           clientId: client.id,
@@ -6716,16 +6799,33 @@
 
     records.forEach(r => {
       if (r.isPrepaidDeposit) {
-        const dispName = r.prepaidLabel || '생수 대금 선결제';
-        const unitPrice = num(r.totalAmount);
-        const key = `${dispName}__${unitPrice}`;
-        if (!itemGroupMap.has(key)) {
-          itemGroupMap.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+        const ppItems = Array.isArray(r.prepaidItems) ? r.prepaidItems.filter(it => num(it.qty) > 0) : [];
+        if (ppItems.length > 0) {
+          ppItems.forEach(it => {
+            const dispName = getItemStatementName(it.name);
+            const unitPrice = num(it.price);
+            const q = num(it.qty);
+            const key = `${dispName}__${unitPrice}`;
+            if (!itemGroupMap.has(key)) {
+              itemGroupMap.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+            }
+            const g = itemGroupMap.get(key);
+            g.qty += q;
+            g.total += q * unitPrice;
+            detailRows.push({ date: r.date, name: dispName, qty: q, note: r.memo || '' });
+          });
+        } else {
+          const dispName = r.prepaidLabel || '생수 대금 선결제';
+          const unitPrice = num(r.totalAmount);
+          const key = `${dispName}__${unitPrice}`;
+          if (!itemGroupMap.has(key)) {
+            itemGroupMap.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+          }
+          const g = itemGroupMap.get(key);
+          g.qty += 1;
+          g.total += unitPrice;
+          detailRows.push({ date: r.date, name: dispName, qty: 1, note: r.memo || '' });
         }
-        const g = itemGroupMap.get(key);
-        g.qty += 1;
-        g.total += unitPrice;
-        detailRows.push({ date: r.date, name: dispName, qty: 1, note: r.memo || '선결제' });
         return;
       }
       const ppUsed = num(r.prepaidUsed);
