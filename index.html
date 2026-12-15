@@ -6419,18 +6419,15 @@
 
       return `
         <div id="tsSheetPaper" style="width:794px; min-height:1122px; background:#ffffff; color:#000000; padding:54px 54px 40px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4; display:flex; flex-direction:column;">
-          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:22px; color:#000000;">거래명세표</div>
-
-          <div id="tsIssueDateRow" style="display:none; font-size:14.5px; font-weight:800; color:#000000; margin-bottom:10px;">
-            작성일자 : <span id="tsIssueDateDisplay"></span>
-          </div>
+          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:26px; color:#000000;">거래명세표</div>
 
           <div style="display:flex; gap:10px; margin-bottom:20px;">
-            <div style="flex:1; border:1px solid #000000; border-radius:8px; padding:12px 15px; display:flex; flex-direction:column; min-height:154px; box-sizing:border-box;">
-              <div style="font-size:14.5px; font-weight:800; color:#000000;">공급받는자</div>
-              <div style="flex:1; display:flex; flex-direction:column; justify-content:center; padding-bottom:6px;">
-                <div style="font-size:15.5px; font-weight:800; color:#000000; margin-bottom:10px;">상호 : <span id="tsRecipientDisplay">${escapeHtml(recipientName)}</span></div>
+            <div style="flex:1; border:1px solid #000000; border-radius:8px; padding:11px 15px; display:flex; flex-direction:column; min-height:154px; box-sizing:border-box;">
+              <div style="font-size:14.5px; font-weight:800; color:#000000; margin-bottom:8px;">공급받는자</div>
+              <div id="tsRecipientBody" style="flex:1; display:flex; flex-direction:column; justify-content:center; gap:12px; padding-bottom:2px;">
+                <div style="font-size:15.5px; font-weight:800; color:#000000;">상호 : <span id="tsRecipientDisplay">${escapeHtml(recipientName)}</span></div>
                 <div style="font-size:13px; font-weight:500; color:#000000;">공급기간 : <span id="tsPeriodDisplay">${escapeHtml(periodText)}</span></div>
+                <div id="tsIssueDateRow" style="display:none; font-size:14.5px; font-weight:800; color:#000000;">작성일자 : <span id="tsIssueDateDisplay"></span></div>
               </div>
             </div>
 
@@ -6578,13 +6575,24 @@
       issueDate = (tsIssueDateInp.value || '').trim();
       const rowEl = document.getElementById('tsIssueDateRow');
       const dispEl = document.getElementById('tsIssueDateDisplay');
+      const bodyEl = document.getElementById('tsRecipientBody');
       if (rowEl && dispEl) {
         if (issueDate) {
           dispEl.innerText = formatIssueDateText(issueDate);
           rowEl.style.display = 'block';
+          if (bodyEl) {
+            bodyEl.style.justifyContent = 'space-between';
+            bodyEl.style.gap = '6px';
+            bodyEl.style.padding = '8px 0 2px 0';
+          }
         } else {
           dispEl.innerText = '';
           rowEl.style.display = 'none';
+          if (bodyEl) {
+            bodyEl.style.justifyContent = 'center';
+            bodyEl.style.gap = '12px';
+            bodyEl.style.padding = '0 0 2px 0';
+          }
         }
       }
     };
@@ -6632,16 +6640,7 @@
       pdf.setFontSize(22);
       pdf.setTextColor(0, 0, 0);
       pdf.text('거 래 명 세 표', 105, y, { align: 'center' });
-      if (issueDate) {
-        y += 9;
-        pdf.setFont('NanumGothic', 'bold');
-        pdf.setFontSize(10.5);
-        pdf.setTextColor(0, 0, 0);
-        pdf.text(`작성일자 : ${formatIssueDateText(issueDate)}`, marginX, y);
-        y += 4;
-      } else {
-        y += 11;
-      }
+      y += 11;
 
       // 2. 공급받는자 / 공급자 2단 둥근 박스
       const gap = 3;
@@ -6673,33 +6672,14 @@
       pdf.roundedRect(leftX, y, boxW, boxH, 2.2, 2.2, 'S');
       pdf.roundedRect(rightX, y, boxW, boxH, 2.2, 2.2, 'S');
 
-      // 좌측 박스: 공급받는자 (상호·공급기간 세로 중앙 정렬)
-      pdf.setFont('NanumGothic', 'bold');
-      pdf.setFontSize(10.5);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text('공급받는자', leftX + 4, y + 7);
-
-      pdf.setFont('NanumGothic', 'bold');
-      pdf.setFontSize(11);
-      const recLines = pdf.splitTextToSize(`상호 : ${recipientName || ''}`, boxW - 8);
-      const blockH = recLines.length * 5.2 + 3 + 4.5;
-      const centerStartY = y + 10 + (boxH - 12 - blockH) / 2 + 3.5;
-
-      recLines.forEach((ln, i) => {
-        pdf.text(ln, leftX + 4, centerStartY + i * 5.2);
-      });
-      pdf.setFont('NanumGothic', 'normal');
-      pdf.setFontSize(9.2);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text(`공급기간 : ${periodText}`, leftX + 4, centerStartY + recLines.length * 5.2 + 3);
-
-      // 우측 박스: 공급자
+      // 우측 박스: 공급자 (마지막 줄 Y좌표 계산 포함)
       pdf.setFont('NanumGothic', 'bold');
       pdf.setFontSize(10.5);
       pdf.setTextColor(0, 0, 0);
       pdf.text('공급자', rightX + 4, y + 7);
 
       let sy = y + 13.5;
+      let lastSupY = sy;
       preparedSupRows.forEach((r, idx) => {
         pdf.setFont('NanumGothic', 'bold');
         pdf.setFontSize(8.6);
@@ -6710,10 +6690,53 @@
         pdf.setFontSize(8.8);
         pdf.setTextColor(0, 0, 0);
         r.lines.forEach((ln, li) => {
-          pdf.text(ln, rightX + 23, sy + li * 4.3);
+          const lineY = sy + li * 4.3;
+          pdf.text(ln, rightX + 23, lineY);
+          lastSupY = lineY;
         });
         sy += Math.max(1, r.lines.length) * 4.5;
       });
+
+      // 좌측 박스: 공급받는자 (작성일자 포함 시 공급자 마지막 줄과 하단 균형 정렬)
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(10.5);
+      pdf.setTextColor(0, 0, 0);
+      pdf.text('공급받는자', leftX + 4, y + 7);
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(11);
+      const recLines = pdf.splitTextToSize(`상호 : ${recipientName || ''}`, boxW - 8);
+
+      if (issueDate) {
+        const recStartY = y + 16.5;
+        recLines.forEach((ln, i) => {
+          pdf.text(ln, leftX + 4, recStartY + i * 5.2);
+        });
+        const recEndY = recStartY + (recLines.length - 1) * 5.2;
+        const issueY = lastSupY;
+        const periodY = (recEndY + issueY) / 2;
+
+        pdf.setFont('NanumGothic', 'normal');
+        pdf.setFontSize(9.2);
+        pdf.setTextColor(0, 0, 0);
+        pdf.text(`공급기간 : ${periodText}`, leftX + 4, periodY);
+
+        pdf.setFont('NanumGothic', 'bold');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(0, 0, 0);
+        pdf.text(`작성일자 : ${formatIssueDateText(issueDate)}`, leftX + 4, issueY);
+      } else {
+        const blockH = recLines.length * 5.2 + 3 + 4.5;
+        const centerStartY = y + 10 + (boxH - 12 - blockH) / 2 + 3.5;
+
+        recLines.forEach((ln, i) => {
+          pdf.text(ln, leftX + 4, centerStartY + i * 5.2);
+        });
+        pdf.setFont('NanumGothic', 'normal');
+        pdf.setFontSize(9.2);
+        pdf.setTextColor(0, 0, 0);
+        pdf.text(`공급기간 : ${periodText}`, leftX + 4, centerStartY + recLines.length * 5.2 + 3);
+      }
 
       y += boxH + 5.5;
 
