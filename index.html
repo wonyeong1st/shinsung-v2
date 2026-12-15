@@ -6315,7 +6315,19 @@
   function openTransactionStatementPdfModal({ client, fallbackName, periodStart, periodEnd, records }) {
     let recipientName = getClientStatementName(client, fallbackName);
     let periodText = `${periodStart} ~ ${periodEnd}`;
+    let issueDate = '';
     const supplier = getSupplierInfo();
+    const formatIssueDateText = (iso) => {
+      if (!iso) return '';
+      const d = parseISO(iso);
+      return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+    };
+    const bankParts = [];
+    if (supplier.bankName) bankParts.push(supplier.bankName);
+    if (supplier.accountNo) bankParts.push(supplier.accountNo);
+    const holderName = supplier.accountHolder || supplier.name;
+    if (bankParts.length > 0 && holderName) bankParts.push(`(예금주: ${holderName})`);
+    const bankGuideText = `입금계좌 안내 : ${bankParts.join(' ')}`;
 
     // 1. 상품별 합계 집계 (품목 + 단가 기준)
     const itemGroupMap = new Map();
@@ -6406,8 +6418,12 @@
       `).join('');
 
       return `
-        <div id="tsSheetPaper" style="width:794px; background:#ffffff; color:#000000; padding:54px 54px 62px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4;">
-          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:26px; color:#000000;">거래명세표</div>
+        <div id="tsSheetPaper" style="width:794px; min-height:1122px; background:#ffffff; color:#000000; padding:54px 54px 40px 54px; box-sizing:border-box; font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif; line-height:1.4; display:flex; flex-direction:column;">
+          <div style="text-align:center; font-size:30px; font-weight:800; letter-spacing:8px; text-indent:8px; margin-bottom:22px; color:#000000;">거래명세표</div>
+
+          <div id="tsIssueDateRow" style="display:none; font-size:14.5px; font-weight:800; color:#000000; margin-bottom:10px;">
+            작성일자 : <span id="tsIssueDateDisplay"></span>
+          </div>
 
           <div style="display:flex; gap:10px; margin-bottom:20px;">
             <div style="flex:1; border:1px solid #000000; border-radius:8px; padding:12px 15px; display:flex; flex-direction:column; min-height:154px; box-sizing:border-box;">
@@ -6496,6 +6512,10 @@
               ${detailRowsHtml}
             </tbody>
           </table>
+
+          <div style="margin-top:auto; padding-top:14px; border-top:1px solid #cccccc; text-align:center; font-size:12px; font-weight:700; color:#000000; line-height:1.5;">
+            ${escapeHtml(bankGuideText)}
+          </div>
         </div>
       `;
     }
@@ -6518,6 +6538,13 @@
           <div>
             <label class="text-[10px] font-bold text-[#6B7684] block mb-0.5">공급기간 표기</label>
             <input type="text" id="tsEditPeriod" value="${escapeHtml(periodText)}" class="w-full px-2.5 py-1.5 bg-white border border-[#D1D6DB] rounded-[6px] text-xs font-bold outline-none focus:border-[#2563EB]" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="text-[10px] font-bold text-[#6B7684] block mb-0.5">작성일자 (선택 · 클릭하여 달력에서 선택)</label>
+            <div class="flex items-center gap-1.5">
+              <input type="date" id="tsEditIssueDate" value="" class="flex-1 px-2.5 py-1.5 bg-white border border-[#D1D6DB] rounded-[6px] text-xs font-bold outline-none focus:border-[#2563EB] cursor-pointer" />
+              <button type="button" id="tsClearIssueDate" class="px-2.5 py-1.5 rounded-[6px] bg-[#F2F4F6] hover:bg-[#E5E8EB] border border-[#E5E8EB] text-[#6B7684] text-xs font-semibold transition-colors shrink-0">지우기</button>
+            </div>
           </div>
         </div>
 
@@ -6546,6 +6573,33 @@
       if (el) el.innerText = periodText;
     });
 
+    const tsIssueDateInp = document.getElementById('tsEditIssueDate');
+    const syncIssueDatePreview = () => {
+      issueDate = (tsIssueDateInp.value || '').trim();
+      const rowEl = document.getElementById('tsIssueDateRow');
+      const dispEl = document.getElementById('tsIssueDateDisplay');
+      if (rowEl && dispEl) {
+        if (issueDate) {
+          dispEl.innerText = formatIssueDateText(issueDate);
+          rowEl.style.display = 'block';
+        } else {
+          dispEl.innerText = '';
+          rowEl.style.display = 'none';
+        }
+      }
+    };
+    tsIssueDateInp.addEventListener('input', syncIssueDatePreview);
+    tsIssueDateInp.addEventListener('change', syncIssueDatePreview);
+    tsIssueDateInp.addEventListener('click', () => {
+      try {
+        if (typeof tsIssueDateInp.showPicker === 'function') tsIssueDateInp.showPicker();
+      } catch (e) {}
+    });
+    document.getElementById('tsClearIssueDate').onclick = () => {
+      tsIssueDateInp.value = '';
+      syncIssueDatePreview();
+    };
+
     document.getElementById('tsPrintBtn').onclick = () => {
       const sheet = document.getElementById('tsSheetPaper');
       if (!sheet) return;
@@ -6570,7 +6624,7 @@
 
       const marginX = 15;
       const contentW = 180;
-      const pageBottom = 281;
+      const pageBottom = 274;
       let y = 20;
 
       // 1. 제목 (거래명세표)
@@ -6578,7 +6632,16 @@
       pdf.setFontSize(22);
       pdf.setTextColor(0, 0, 0);
       pdf.text('거 래 명 세 표', 105, y, { align: 'center' });
-      y += 11;
+      if (issueDate) {
+        y += 9;
+        pdf.setFont('NanumGothic', 'bold');
+        pdf.setFontSize(10.5);
+        pdf.setTextColor(0, 0, 0);
+        pdf.text(`작성일자 : ${formatIssueDateText(issueDate)}`, marginX, y);
+        y += 4;
+      } else {
+        y += 11;
+      }
 
       // 2. 공급받는자 / 공급자 2단 둥근 박스
       const gap = 3;
@@ -6871,6 +6934,25 @@
           { text: '' }, { text: '' }, { text: '' }, { text: '' }
         ], y, { fontSize: 8.8 });
       }
+
+      // 6. 최하단 구분선 및 입금계좌 안내
+      const footerY = Math.max(y + 10, 282);
+      let finalFooterY = footerY;
+      if (footerY > 288) {
+        pdf.addPage();
+        finalFooterY = 282;
+      }
+      pdf.setDrawColor(180, 180, 180);
+      pdf.setLineWidth(0.3);
+      pdf.line(marginX, finalFooterY - 5, marginX + contentW, finalFooterY - 5);
+
+      pdf.setFont('NanumGothic', 'bold');
+      pdf.setFontSize(9);
+      pdf.setTextColor(0, 0, 0);
+      const bankLines = pdf.splitTextToSize(bankGuideText, contentW);
+      bankLines.forEach((ln, idx) => {
+        pdf.text(ln, 105, finalFooterY + idx * 4.4, { align: 'center' });
+      });
 
       return pdf;
     }
