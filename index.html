@@ -6988,7 +6988,8 @@
             </div>
             <div class="flex items-center justify-between gap-2">
               <select onchange="onUnpaidSortChange(this.value)" class="px-2.5 py-1.5 bg-[#F2F4F6] border border-[#E5E8EB] rounded-[6px] text-xs font-bold text-[#333D4B] outline-none">
-                <option value="amountDesc" ${state.unpaidSort === 'amountDesc' ? 'selected' : ''}>미수 많은순</option>
+                <option value="amountDesc" ${state.unpaidSort === 'amountDesc' ? 'selected' : ''}>미수 금액순</option>
+                <option value="oldestFirst" ${state.unpaidSort === 'oldestFirst' ? 'selected' : ''}>오래된 미수순</option>
                 <option value="name" ${state.unpaidSort === 'name' ? 'selected' : ''}>가나다순</option>
                 <option value="countDesc" ${state.unpaidSort === 'countDesc' ? 'selected' : ''}>미수 건수순</option>
               </select>
@@ -7029,10 +7030,11 @@
     unpaid.forEach(r => {
       const key = String(r.clientId || r.clientName);
       if (!grouped.has(key)) {
-        grouped.set(key, { key, clientId: r.clientId, clientName: r.clientName, total: 0, records: [] });
+        grouped.set(key, { key, clientId: r.clientId, clientName: r.clientName, total: 0, oldestDate: '', records: [] });
       }
       const g = grouped.get(key);
       g.total += getRecordUnpaidAmount(r);
+      if (r.date && (!g.oldestDate || r.date < g.oldestDate)) g.oldestDate = r.date;
       g.records.push(r);
     });
 
@@ -7046,6 +7048,12 @@
     });
 
     groupList.sort((a, b) => {
+      if (state.unpaidSort === 'oldestFirst') {
+        const da = a.oldestDate || '9999-99-99';
+        const db = b.oldestDate || '9999-99-99';
+        if (da !== db) return da < db ? -1 : 1;
+        return b.total - a.total;
+      }
       if (state.unpaidSort === 'name') return (a.clientName || '').localeCompare(b.clientName || '');
       if (state.unpaidSort === 'countDesc') {
         if (b.records.length !== a.records.length) return b.records.length - a.records.length;
