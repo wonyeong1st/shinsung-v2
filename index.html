@@ -9927,7 +9927,7 @@
     }
 
     const depositDate = depositItem.receivedAt
-      ? formatDateToISO(new Date(depositItem.receivedAt))
+      ? toLocalISO(new Date(depositItem.receivedAt))
       : todayISO();
 
     // 오래된 미수 전표부터 순차 차감
@@ -10171,7 +10171,11 @@
           const addExcess = !!document.querySelector(`[data-dep-excess="${idx}"]`)?.checked;
           if (applyDepositToClient(item, key, saveAlias, addExcess)) {
             renderApp();
-            openDepositInboxModal();
+            if (getAllPendingDeposits().length > 0) {
+              openDepositInboxModal();
+            } else {
+              closeCustomModal();
+            }
           }
         };
       }
@@ -10206,7 +10210,7 @@
         secret: { stringValue: secretVal },
         status: { stringValue: "pending" },
         rawText: { stringValue: "{lv=msg}" },
-        receivedAt: { integerValue: "{epoch_time}000" }
+        receivedAt: { integerValue: "{system_time_ms}" }
       }
     }, null, 2);
 
