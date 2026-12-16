@@ -7590,6 +7590,8 @@
           </div>
         </div>
 
+        ${renderDepositInboxBannerHtml()}
+
         ${allGroups.length > 0 ? `
           <div class="bg-white rounded-[12px] border border-[#E5E8EB] p-3 space-y-2">
             <div class="relative">
@@ -9086,7 +9088,8 @@
     deviceId: getOrCreateDeviceId(),
     dirty: { meta: false, clients: false, io: false, delivery: false },
     timer: null,
-    unsubMeta: null
+    unsubMeta: null,
+    unsubDepositInbox: null
   };
 
   function formatSyncTime(ts) {
@@ -9444,6 +9447,7 @@
     }, (err) => {
       console.error('Cloud listener error:', err);
     });
+    startDepositInboxListener();
   }
 
   async function handleInitialCloudHandshake() {
@@ -9583,6 +9587,7 @@
           cloudState.unsubMeta();
           cloudState.unsubMeta = null;
         }
+        stopDepositInboxListener();
         cloudState.syncReady = false;
         cloudState.user = null;
         cloudState.status = 'signedOut';
@@ -9639,6 +9644,7 @@
             cloudState.unsubMeta();
             cloudState.unsubMeta = null;
           }
+          stopDepositInboxListener();
           cloudState.syncReady = false;
           cloudState.status = 'signedOut';
           refreshCloudUI();
@@ -9665,6 +9671,640 @@
     } catch (e) {
       console.warn('Firebase init skipped:', e);
     }
+  }
+
+  /* ===================================================================
+   * 10-3. 은행 입금 푸시 알림 연동 · 입금 확인 대기함 (MacroDroid + Firestore)
+   * =================================================================== */
+  const DEPOSIT_SECRET_KEY = 'shinsungDepositWebhookSecret';
+  const DEPOSIT_LOCAL_INBOX_KEY = 'shinsungLocalDepositInbox';
+
+  const depositInboxState = {
+    cloudItems: [],
+    localItems: (() => {
+      try {
+        const raw = localStorage.getItem(DEPOSIT_LOCAL_INBOX_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    })(),
+    listenerError: ''
+  };
+
+  function saveLocalDepositInbox() {
+    try {
+      localStorage.setItem(DEPOSIT_LOCAL_INBOX_KEY, JSON.stringify(depositInboxState.localItems));
+    } catch (e) {}
+  }
+
+  function getOrCreateDepositSecret() {
+    try {
+      let s = localStorage.getItem(DEPOSIT_SECRET_KEY);
+      if (!s || s.length < 12) {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+        let out = 'ss_';
+        for (let i = 0; i < 20; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        s = out;
+        localStorage.setItem(DEPOSIT_SECRET_KEY, s);
+      }
+      return s;
+    } catch (e) {
+      return 'ss_default_secret_key';
+    }
+  }
+
+  function regenerateDepositSecret() {
+    try {
+      localStorage.removeItem(DEPOSIT_SECRET_KEY);
+    } catch (e) {}
+    return getOrCreateDepositSecret();
+  }
+
+  function getAllPendingDeposits() {
+    const merged = [...depositInboxState.cloudItems, ...depositInboxState.localItems];
+    return merged.sort((a, b) => num(b.receivedAt) - num(a.receivedAt));
+  }
+
+  function normalizeDepositorName(str) {
+    return String(str || '')
+      .replace(/\(주\)|（주）|㈜|주식회사|\(유\)|유한회사|\(사\)|\(재\)|\(합\)/g, '')
+      .replace(/[\s\-_.,·/()\[\]]+/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function parseBankDepositNotification(rawText) {
+    const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+    if (!text) return null;
+    if (/\[출금\]|출금\s*\d|\b출금\b/.test(text) && !/입금/.test(text)) {
+      return null;
+    }
+
+    // 1) 금액 추출: 잔액 앞/뒤가 아닌 입금액 우선
+    let amount = 0;
+    const amtBeforeArrow = text.match(/([0-9][0-9,]*)\s*원[^\n]*->/);
+    if (amtBeforeArrow) {
+      amount = num(amtBeforeArrow[1].replace(/,/g, ''));
+    }
+    if (!amount) {
+      const wonSymbol = text.match(/[₩￦]\s*([0-9][0-9,]*)/);
+      if (wonSymbol) amount = num(wonSymbol[1].replace(/,/g, ''));
+    }
+    if (!amount) {
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      for (const ln of lines) {
+        if (/잔액/.test(ln)) continue;
+        const m = ln.match(/([0-9][0-9,]*)\s*원/);
+        if (m) {
+          amount = num(m[1].replace(/,/g, ''));
+          if (amount > 0) break;
+        }
+      }
+    }
+
+    // 2) 입금자명 추출: i-ONE뱅크 기업 포맷 (-> 다음 줄 ~ 잔액 이전)
+    let sender = '';
+    const arrowMatch = text.match(/->\s*\n?\s*([^\n]+)/);
+    if (arrowMatch && arrowMatch[1]) {
+      const cand = arrowMatch[1].replace(/잔액.*$/, '').trim();
+      if (cand && !/^[0-9,\s원]+$/.test(cand)) sender = cand;
+    }
+
+    // fallback: 가계부/일반 알림 포맷
+    if (!sender) {
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      for (const ln of lines) {
+        if (/i-ONE|기업은행|국민은행|신한은행|우리은행|하나은행|농협|카카오뱅크|토스뱅크|^\[?입금\]?$|잔액|입출금통장/.test(ln)) continue;
+        if (/^[0-9,\s원₩￦\-:]+$/.test(ln)) continue;
+        sender = ln.replace(/\s*오[전후]\s*\d+:\d+.*$/, '').trim();
+        if (sender) break;
+      }
+    }
+
+    if (amount <= 0 && !sender) return null;
+    return {
+      sender: sender || '입금자 미확인',
+      amount,
+      rawText: text
+    };
+  }
+
+  function getUnpaidClientsList() {
+    const map = new Map();
+    state.deliveryRecords.forEach(r => {
+      const rem = getRecordUnpaidAmount(r);
+      if (rem <= 0) return;
+      const key = String(r.clientId || r.clientName);
+      if (!map.has(key)) {
+        const clientObj = r.clientId ? state.clients.find(c => c.id === r.clientId) : null;
+        map.set(key, {
+          key,
+          clientId: r.clientId || null,
+          clientName: clientObj ? clientObj.name : r.clientName,
+          statementName: clientObj ? (clientObj.statementName || '') : '',
+          aliases: clientObj && Array.isArray(clientObj.depositAliases) ? clientObj.depositAliases : [],
+          unpaidTotal: 0,
+          records: []
+        });
+      }
+      const g = map.get(key);
+      g.unpaidTotal += rem;
+      g.records.push(r);
+    });
+    return Array.from(map.values()).sort((a, b) => b.unpaidTotal - a.unpaidTotal);
+  }
+
+  function findBestClientForDeposit(sender, amount) {
+    const unpaidGroups = getUnpaidClientsList();
+    const normSender = normalizeDepositorName(sender);
+    let best = null;
+    let bestScore = 0;
+
+    unpaidGroups.forEach(g => {
+      let score = 0;
+      const normName = normalizeDepositorName(g.clientName);
+      const normStmt = normalizeDepositorName(g.statementName);
+      const normAliases = g.aliases.map(normalizeDepositorName).filter(Boolean);
+
+      if (normSender && normAliases.includes(normSender)) score += 120;
+      else if (normSender && (normName === normSender || (normStmt && normStmt === normSender))) score += 100;
+      else if (normSender && normName && (normName.includes(normSender) || normSender.includes(normName))) score += 70;
+      else if (normSender && normStmt && (normStmt.includes(normSender) || normSender.includes(normStmt))) score += 65;
+
+      if (amount > 0 && g.unpaidTotal === amount) score += 40;
+      else if (amount > 0 && g.records.some(r => getRecordUnpaidAmount(r) === amount)) score += 20;
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = g;
+      }
+    });
+
+    return bestScore >= 40 ? { group: best, score: bestScore } : { group: null, score: 0 };
+  }
+
+  function startDepositInboxListener() {
+    stopDepositInboxListener();
+    if (!cloudState.db || !cloudState.user) return;
+    try {
+      cloudState.unsubDepositInbox = cloudState.db
+        .collection('depositInbox')
+        .where('uid', '==', cloudState.user.uid)
+        .onSnapshot((snap) => {
+          depositInboxState.listenerError = '';
+          const items = [];
+          snap.forEach(doc => {
+            const d = doc.data() || {};
+            if (d.status && d.status !== 'pending') return;
+            const parsed = (d.amount && d.sender)
+              ? { sender: String(d.sender), amount: num(d.amount), rawText: String(d.rawText || '') }
+              : parseBankDepositNotification(d.rawText || d.text || d.message || '');
+            if (!parsed || parsed.amount <= 0) return;
+            items.push({
+              id: doc.id,
+              source: 'cloud',
+              sender: parsed.sender,
+              amount: parsed.amount,
+              rawText: parsed.rawText,
+              receivedAt: num(d.receivedAt) || Date.now()
+            });
+          });
+          depositInboxState.cloudItems = items;
+          if (state.tab === 'sales' && state.salesSubTab === 'unpaid') {
+            renderUnpaidView();
+          }
+        }, (err) => {
+          depositInboxState.listenerError = err && err.code ? err.code : 'permission';
+          console.warn('Deposit inbox listener skipped:', err);
+        });
+    } catch (e) {
+      console.warn('Deposit inbox init error:', e);
+    }
+  }
+
+  function stopDepositInboxListener() {
+    if (cloudState.unsubDepositInbox) {
+      cloudState.unsubDepositInbox();
+      cloudState.unsubDepositInbox = null;
+    }
+    depositInboxState.cloudItems = [];
+  }
+
+  function renderDepositInboxBannerHtml() {
+    const pending = getAllPendingDeposits();
+    const count = pending.length;
+    const totalAmt = pending.reduce((acc, x) => acc + num(x.amount), 0);
+    if (count > 0) {
+      return `
+        <div class="bg-[#EFF6FF] border border-[#93C5FD] rounded-[12px] p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-[#1D4ED8] tabular-nums">입금 알림 대기 ${count}건 · ${money(totalAmt)}</div>
+            <div class="text-[11px] text-[#3B82F6] truncate mt-0.5">확인 후 원터치로 미수 거래처에 수금 반영할 수 있습니다.</div>
+          </div>
+          <button type="button" onclick="openDepositInboxModal()" class="px-3 py-2 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold shrink-0">확인하기</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="bg-white border border-[#E5E8EB] rounded-[10px] px-3 py-2 flex items-center justify-between gap-2">
+        <span class="text-xs font-semibold text-[#6B7684]">입금 알림 자동 연동</span>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openDepositInboxModal()" class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#333D4B] text-[11px] font-bold">입금함 · 테스트</button>
+          <button type="button" onclick="openDepositSetupModal()" class="px-2.5 py-1 rounded-[6px] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE] text-[11px] font-bold">연동 설정</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function applyDepositToClient(depositItem, targetKey, saveAlias, addExcessToPrepaid) {
+    const unpaidGroups = getUnpaidClientsList();
+    const target = unpaidGroups.find(g => g.key === targetKey);
+    if (!target) {
+      showToast('수금 반영할 미수 거래처를 선택해 주세요.');
+      return false;
+    }
+
+    const depositDate = depositItem.receivedAt
+      ? formatDateToISO(new Date(depositItem.receivedAt))
+      : todayISO();
+
+    // 오래된 미수 전표부터 순차 차감
+    const sortedRecs = [...target.records].sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.id - b.id));
+    let remaining = num(depositItem.amount);
+    let appliedTotal = 0;
+    let paidCount = 0;
+
+    sortedRecs.forEach(r => {
+      if (remaining <= 0) return;
+      const rem = getRecordUnpaidAmount(r);
+      if (rem <= 0) return;
+      if (remaining >= rem) {
+        r.paid = true;
+        r.paidAmount = num(r.totalAmount);
+        r.paidAt = depositDate;
+        remaining -= rem;
+        appliedTotal += rem;
+        paidCount++;
+      } else {
+        r.paidAmount = getRecordPaidAmount(r) + remaining;
+        r.paid = false;
+        r.paidAt = depositDate;
+        appliedTotal += remaining;
+        remaining = 0;
+        paidCount++;
+      }
+    });
+
+    const clientObj = target.clientId ? state.clients.find(c => c.id === target.clientId) : null;
+    let clientChanged = false;
+
+    if (clientObj && saveAlias && depositItem.sender) {
+      const normSender = normalizeDepositorName(depositItem.sender);
+      const normName = normalizeDepositorName(clientObj.name);
+      const normStmt = normalizeDepositorName(clientObj.statementName || '');
+      if (normSender && normSender !== normName && normSender !== normStmt) {
+        if (!Array.isArray(clientObj.depositAliases)) clientObj.depositAliases = [];
+        if (!clientObj.depositAliases.some(a => normalizeDepositorName(a) === normSender)) {
+          clientObj.depositAliases.push(depositItem.sender.trim());
+          clientChanged = true;
+        }
+      }
+    }
+
+    if (clientObj && addExcessToPrepaid && remaining > 0) {
+      clientObj.prepaidBalance = num(clientObj.prepaidBalance) + remaining;
+      clientChanged = true;
+    }
+
+    if (clientChanged) persistClients();
+    persistDeliveryData();
+
+    removeDepositItem(depositItem);
+
+    const excessMsg = (remaining > 0 && addExcessToPrepaid && clientObj)
+      ? ` (초과 ${money(remaining)} 선결제 적립)`
+      : (remaining > 0 ? ` (미수 초과분 ${money(remaining)})` : '');
+    showToast(`${target.clientName} ${money(appliedTotal)} 수금 반영 (${paidCount}건)${excessMsg}`);
+    return true;
+  }
+
+  function removeDepositItem(item) {
+    if (item.source === 'cloud') {
+      depositInboxState.cloudItems = depositInboxState.cloudItems.filter(x => x.id !== item.id);
+      if (cloudState.db) {
+        cloudState.db.collection('depositInbox').doc(item.id).delete().catch((err) => {
+          console.warn('Failed to delete depositInbox doc:', err);
+        });
+      }
+    } else {
+      depositInboxState.localItems = depositInboxState.localItems.filter(x => x.id !== item.id);
+      saveLocalDepositInbox();
+    }
+  }
+
+  function openDepositInboxModal() {
+    const unpaidGroups = getUnpaidClientsList();
+    const pending = getAllPendingDeposits();
+
+    openCustomModal(`
+      <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3.5 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-base font-bold text-[#191F28]">입금 알림 대기함 (${pending.length}건)</div>
+            <div class="text-xs text-[#6B7684] mt-0.5">은행 푸시 알림을 확인하고 미수금에 반영합니다.</div>
+          </div>
+          <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="depPasteToggleBtn" class="py-2 rounded-[8px] bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#191F28] text-xs font-bold">알림 문구 붙여넣기</button>
+          <button type="button" id="depOpenSetupBtn" class="py-2 rounded-[8px] bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] border border-[#BFDBFE] text-xs font-bold">MacroDroid 연동 설정</button>
+        </div>
+
+        <div id="depPasteBox" class="hidden bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] p-3 space-y-2">
+          <div class="text-[11px] font-bold text-[#333D4B]">입금 알림 텍스트 붙여넣기 (테스트 및 수동 입력)</div>
+          <textarea id="depPasteInput" rows="4" placeholder="예:&#10;i-ONE뱅크 기업&#10;[입금]&#10;181,500원 내 입출금통장(04-019) ->&#10;(주)케이모듈러스&#10;잔액 5,429,639원" class="w-full border border-[#D1D6DB] rounded-[8px] p-2.5 text-xs bg-white outline-none focus:border-[#2563EB]"></textarea>
+          <button type="button" id="depPasteAddBtn" class="w-full py-2 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold">파싱해서 대기함에 추가</button>
+        </div>
+
+        ${pending.length === 0 ? `
+          <div class="bg-[#F8F9FA] border border-dashed border-[#D1D6DB] rounded-[10px] py-8 px-4 text-center space-y-1.5">
+            <div class="text-sm font-bold text-[#191F28]">대기 중인 입금 알림이 없습니다</div>
+            <div class="text-xs text-[#8B95A1] leading-relaxed">
+              MacroDroid 연동을 완료하면 기업은행 입금 알림이 이곳에 실시간 도착합니다.<br/>
+              위 [알림 문구 붙여넣기]로 지금 바로 동작을 테스트해 볼 수 있습니다.
+            </div>
+          </div>
+        ` : `
+          <div class="space-y-2.5">
+            ${pending.map((item, idx) => {
+              const matched = findBestClientForDeposit(item.sender, item.amount);
+              const selectedKey = matched.group ? matched.group.key : '';
+              const timeStr = formatSyncTime(item.receivedAt);
+              return `
+                <div class="bg-white border border-[#E5E8EB] rounded-[10px] p-3 space-y-2.5" data-dep-card="${idx}">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${item.source === 'cloud' ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'bg-[#F2F4F6] text-[#6B7684]'}">${item.source === 'cloud' ? '푸시수신' : '직접입력'}</span>
+                        <span class="text-sm font-bold text-[#191F28] truncate">${escapeHtml(item.sender)}</span>
+                      </div>
+                      <div class="text-[11px] text-[#8B95A1] mt-0.5 tabular-nums">${timeStr}</div>
+                    </div>
+                    <div class="text-base font-bold text-[#2563EB] tabular-nums shrink-0">+${money(item.amount)}</div>
+                  </div>
+
+                  <div>
+                    <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">수금 반영할 미수 거래처</label>
+                    <select data-dep-select="${idx}" class="w-full border border-[#D1D6DB] rounded-[6px] px-2.5 py-2 text-xs font-bold bg-[#F8F9FA] text-[#191F28] outline-none">
+                      <option value="">-- 미수 거래처 선택 --</option>
+                      ${unpaidGroups.map(g => `
+                        <option value="${escapeHtml(g.key)}" ${g.key === selectedKey ? 'selected' : ''}>
+                          ${escapeHtml(g.clientName)} (미수 ${money(g.unpaidTotal)} · ${g.records.length}건)
+                        </option>
+                      `).join('')}
+                    </select>
+                  </div>
+
+                  <div data-dep-preview="${idx}" class="text-[11px] rounded-[6px] px-2.5 py-1.5 bg-[#F8F9FA] border border-[#E5E8EB] text-[#6B7684] tabular-nums"></div>
+
+                  <div class="space-y-1">
+                    <label class="flex items-center gap-1.5 text-[11px] text-[#4E5968] cursor-pointer">
+                      <input type="checkbox" data-dep-alias="${idx}" checked class="w-3.5 h-3.5 accent-[#2563EB]" />
+                      <span>'${escapeHtml(item.sender)}'을(를) 이 거래처 입금자명 별칭으로 기억</span>
+                    </label>
+                    <label data-dep-excess-wrap="${idx}" class="hidden items-center gap-1.5 text-[11px] text-[#1D4ED8] font-semibold cursor-pointer">
+                      <input type="checkbox" data-dep-excess="${idx}" checked class="w-3.5 h-3.5 accent-[#2563EB]" />
+                      <span>미수 초과분을 선결제 잔액으로 적립</span>
+                    </label>
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-2 pt-0.5">
+                    <button type="button" data-dep-ignore="${idx}" class="py-2 rounded-[8px] bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[#6B7684] text-xs font-bold">무시</button>
+                    <button type="button" data-dep-apply="${idx}" class="col-span-2 py-2 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold">수금 반영</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+
+        <button type="button" onclick="closeCustomModal()" class="w-full py-2.5 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-xs">닫기</button>
+      </div>
+    `);
+
+    document.getElementById('depOpenSetupBtn').onclick = () => {
+      closeCustomModal();
+      openDepositSetupModal();
+    };
+
+    document.getElementById('depPasteToggleBtn').onclick = () => {
+      const box = document.getElementById('depPasteBox');
+      if (box) box.classList.toggle('hidden');
+    };
+
+    document.getElementById('depPasteAddBtn').onclick = () => {
+      const raw = (document.getElementById('depPasteInput').value || '').trim();
+      const parsed = parseBankDepositNotification(raw);
+      if (!parsed || parsed.amount <= 0) {
+        showToast('입금 금액을 인식하지 못했습니다. 알림 원문을 확인해 주세요.');
+        return;
+      }
+      depositInboxState.localItems.unshift({
+        id: 'local_' + uid(),
+        source: 'local',
+        sender: parsed.sender,
+        amount: parsed.amount,
+        rawText: parsed.rawText,
+        receivedAt: Date.now()
+      });
+      saveLocalDepositInbox();
+      if (state.tab === 'sales' && state.salesSubTab === 'unpaid') renderUnpaidView();
+      showToast(`${parsed.sender} ${money(parsed.amount)} 대기함에 추가됨`);
+      openDepositInboxModal();
+    };
+
+    pending.forEach((item, idx) => {
+      const selEl = document.querySelector(`[data-dep-select="${idx}"]`);
+      const prevEl = document.querySelector(`[data-dep-preview="${idx}"]`);
+      const excessWrap = document.querySelector(`[data-dep-excess-wrap="${idx}"]`);
+
+      function updatePreview() {
+        const key = selEl ? selEl.value : '';
+        const g = unpaidGroups.find(x => x.key === key);
+        if (!prevEl) return;
+        if (!g) {
+          prevEl.className = 'text-[11px] rounded-[6px] px-2.5 py-1.5 bg-[#F8F9FA] border border-[#E5E8EB] text-[#8B95A1]';
+          prevEl.innerText = '자동 매칭된 미수 거래처가 없습니다. 위 목록에서 직접 선택해 주세요.';
+          if (excessWrap) { excessWrap.classList.add('hidden'); excessWrap.classList.remove('flex'); }
+          return;
+        }
+        if (item.amount === g.unpaidTotal) {
+          prevEl.className = 'text-[11px] rounded-[6px] px-2.5 py-1.5 bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] font-bold tabular-nums';
+          prevEl.innerText = `미수 전액(${money(g.unpaidTotal)})과 정확히 일치합니다. 전액 완납 처리됩니다.`;
+          if (excessWrap) { excessWrap.classList.add('hidden'); excessWrap.classList.remove('flex'); }
+        } else if (item.amount < g.unpaidTotal) {
+          const remain = g.unpaidTotal - item.amount;
+          prevEl.className = 'text-[11px] rounded-[6px] px-2.5 py-1.5 bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] font-semibold tabular-nums';
+          prevEl.innerText = `오래된 미수부터 ${money(item.amount)} 부분 수금됩니다. (잔여 미수 ${money(remain)})`;
+          if (excessWrap) { excessWrap.classList.add('hidden'); excessWrap.classList.remove('flex'); }
+        } else {
+          const excess = item.amount - g.unpaidTotal;
+          prevEl.className = 'text-[11px] rounded-[6px] px-2.5 py-1.5 bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] font-semibold tabular-nums';
+          prevEl.innerText = `미수 ${money(g.unpaidTotal)} 전액 완납 후 ${money(excess)}이 남습니다.`;
+          if (excessWrap && g.clientId) { excessWrap.classList.remove('hidden'); excessWrap.classList.add('flex'); }
+        }
+      }
+
+      if (selEl) {
+        selEl.onchange = updatePreview;
+        updatePreview();
+      }
+
+      const applyBtn = document.querySelector(`[data-dep-apply="${idx}"]`);
+      if (applyBtn) {
+        applyBtn.onclick = () => {
+          const key = selEl ? selEl.value : '';
+          const saveAlias = !!document.querySelector(`[data-dep-alias="${idx}"]`)?.checked;
+          const addExcess = !!document.querySelector(`[data-dep-excess="${idx}"]`)?.checked;
+          if (applyDepositToClient(item, key, saveAlias, addExcess)) {
+            renderApp();
+            openDepositInboxModal();
+          }
+        };
+      }
+
+      const ignoreBtn = document.querySelector(`[data-dep-ignore="${idx}"]`);
+      if (ignoreBtn) {
+        ignoreBtn.onclick = () => {
+          removeDepositItem(item);
+          if (state.tab === 'sales' && state.salesSubTab === 'unpaid') renderUnpaidView();
+          showToast('입금 알림을 대기함에서 제외했습니다.');
+          openDepositInboxModal();
+        };
+      }
+    });
+  }
+
+  function openDepositSetupModal() {
+    const uidVal = cloudState.user ? cloudState.user.uid : '(구글 클라우드 로그인 후 표시됩니다)';
+    const secretVal = getOrCreateDepositSecret();
+    const endpointUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/depositInbox`;
+
+    const firestoreRuleSnippet = `match /depositInbox/{docId} {
+  allow create: if request.resource.data.secret == "${secretVal}"
+                && request.resource.data.uid == "${uidVal}";
+  allow read, delete: if request.auth != null
+                      && resource.data.uid == request.auth.uid;
+}`;
+
+    const macroJsonBody = JSON.stringify({
+      fields: {
+        uid: { stringValue: uidVal },
+        secret: { stringValue: secretVal },
+        status: { stringValue: "pending" },
+        rawText: { stringValue: "{lv=msg}" },
+        receivedAt: { integerValue: "{epoch_time}000" }
+      }
+    }, null, 2);
+
+    openCustomModal(`
+      <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3.5 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-base font-bold text-[#191F28]">MacroDroid 입금 알림 연동 설정</div>
+            <div class="text-xs text-[#6B7684] mt-0.5">갤럭시 푸시 알림을 이 앱으로 실시간 전송합니다.</div>
+          </div>
+          <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+        </div>
+
+        ${!cloudState.user ? `
+          <div class="bg-[#FEF2F2] border border-[#FECACA] rounded-[8px] p-3 text-xs text-[#B91C1C] font-semibold">
+            먼저 [설정 → 클라우드 자동 동기화]에서 구글 로그인을 완료해야 내 계정 UID가 발급됩니다.
+          </div>
+        ` : ''}
+
+        <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-[#191F28]">1단계. Firebase 보안 규칙 추가</span>
+            <button type="button" id="depCopyRuleBtn" class="px-2.5 py-1 rounded-[6px] bg-[#191F28] text-white text-[11px] font-bold">규칙 복사</button>
+          </div>
+          <div class="text-[11px] text-[#6B7684] leading-relaxed">
+            Firebase 콘솔 → Firestore Database → 규칙(Rules) 안의 <code class="bg-white px-1 rounded border border-[#E5E8EB]">match /databases/{database}/documents { ... }</code> 내부에 아래 코드를 붙여넣고 [게시]하세요.
+          </div>
+          <pre class="bg-white border border-[#E5E8EB] rounded-[6px] p-2 text-[10px] text-[#191F28] overflow-x-auto leading-relaxed">${escapeHtml(firestoreRuleSnippet)}</pre>
+        </div>
+
+        <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] p-3 space-y-2.5">
+          <div class="text-xs font-bold text-[#191F28]">2단계. 갤럭시 MacroDroid 매크로 추가</div>
+          <ol class="text-[11px] text-[#333D4B] space-y-1 list-decimal pl-4 leading-relaxed">
+            <li><b>트리거:</b> 기기 이벤트 → 알림 → <b>알림 수신</b> → 앱 선택(<b>i-ONE Bank 기업</b>) → 텍스트 내용: <b>[입금]</b> 포함</li>
+            <li><b>동작 1 (줄바꿈 정리):</b> 텍스트 조작 → <b>텍스트 바꾸기</b> → 소스: <code class="bg-white px-1 rounded border border-[#E5E8EB]">{not_title} {notification}</code>, 찾을 텍스트: <code class="bg-white px-1 rounded border border-[#E5E8EB]">\n</code>(정규식 ON), 바꿀 텍스트: 공백 1칸 → 로컬 변수 <code class="bg-white px-1 rounded border border-[#E5E8EB]">msg</code>에 저장</li>
+            <li><b>동작 2 (전송):</b> 웹 상호작용 → <b>HTTP 요청</b> → 방식: <b>POST</b>, Content-Type: <code class="bg-white px-1 rounded border border-[#E5E8EB]">application/json</code> 후 아래 <b>요청 URL</b>과 <b>JSON 본문</b> 복사해 붙여넣기</li>
+          </ol>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[#6B7684]">요청 URL (POST)</span>
+              <button type="button" id="depCopyUrlBtn" class="px-2 py-0.5 rounded bg-[#2563EB] text-white text-[10px] font-bold">URL 복사</button>
+            </div>
+            <div class="bg-white border border-[#E5E8EB] rounded-[6px] p-2 text-[10px] text-[#191F28] break-all font-mono">${escapeHtml(endpointUrl)}</div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[#6B7684]">요청 본문 (JSON Body)</span>
+              <button type="button" id="depCopyBodyBtn" class="px-2 py-0.5 rounded bg-[#2563EB] text-white text-[10px] font-bold">JSON 복사</button>
+            </div>
+            <pre class="bg-white border border-[#E5E8EB] rounded-[6px] p-2 text-[10px] text-[#191F28] overflow-x-auto leading-relaxed">${escapeHtml(macroJsonBody)}</pre>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button type="button" id="depRegenSecretBtn" class="px-3 py-2 rounded-[8px] bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA] text-xs font-bold">비밀키 재발급</button>
+          <button type="button" id="depBackToInboxBtn" class="flex-1 py-2 rounded-[8px] bg-[#F2F4F6] text-[#333D4B] text-xs font-bold">입금함으로 돌아가기</button>
+        </div>
+      </div>
+    `);
+
+    const copySafe = (txt, msg) => {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast(msg)).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = txt; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); showToast(msg); } catch (e) {}
+          ta.remove();
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast(msg); } catch (e) {}
+        ta.remove();
+      }
+    };
+
+    document.getElementById('depCopyRuleBtn').onclick = () => copySafe(firestoreRuleSnippet, 'Firestore 보안 규칙이 복사되었습니다.');
+    document.getElementById('depCopyUrlBtn').onclick = () => copySafe(endpointUrl, 'HTTP POST URL이 복사되었습니다.');
+    document.getElementById('depCopyBodyBtn').onclick = () => copySafe(macroJsonBody, 'MacroDroid JSON 본문이 복사되었습니다.');
+    document.getElementById('depBackToInboxBtn').onclick = () => {
+      closeCustomModal();
+      openDepositInboxModal();
+    };
+    document.getElementById('depRegenSecretBtn').onclick = () => {
+      showConfirmModal({
+        title: '연동 비밀키 재발급',
+        message: '비밀키를 새로 발급하면 Firebase 규칙과 MacroDroid 본문도 새 키로 다시 붙여넣어야 합니다. 계속할까요?',
+        confirmText: '재발급',
+        danger: true,
+        onConfirm: () => {
+          regenerateDepositSecret();
+          showToast('새 비밀키가 발급되었습니다.');
+          openDepositSetupModal();
+        }
+      });
+    };
   }
 
   /* ===================================================================
