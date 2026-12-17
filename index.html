@@ -5923,7 +5923,7 @@
           const statusStr = r.paid ? '완납' : '미수';
           const [, mm = '', dd = ''] = String(r.date || '').split('-');
           const korMonthDay = (mm && dd) ? `${Number(mm)}월 ${Number(dd)}일` : r.date.slice(5);
-          return `• ${korMonthDay} : ${parts.join(', ') || '빈통회수'} (${money(r.totalAmount)} / ${statusStr})`;
+          return `• ${korMonthDay}\n   : ${parts.join(', ') || '빈통회수'} (${money(r.totalAmount)} / ${statusStr})`;
         }).join('\n');
 
         const sup = getSupplierInfo();
