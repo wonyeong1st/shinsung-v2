@@ -5915,12 +5915,15 @@
         const periodLabel = activePreset === 'all'
           ? '전체 기간'
           : (activePreset === 'unpaidOnly' ? '미수 내역' : `${startStr} ~ ${endStr}`);
+        const stmtClientName = getClientStatementName(client, cName);
         const detailLines = displayRecs.map(r => {
           const parts = [];
           if (num(r.qty189) > 0) parts.push(`18.9L ${num(r.qty189)}통`);
           (r.extraItems || []).forEach(ex => parts.push(`${ex.name} ${num(ex.qty)}개`));
           const statusStr = r.paid ? '완납' : '미수';
-          return `• ${r.date.slice(5)} : ${parts.join(', ') || '빈통회수'} (${money(r.totalAmount)} / ${statusStr})`;
+          const [, mm = '', dd = ''] = String(r.date || '').split('-');
+          const korMonthDay = (mm && dd) ? `${Number(mm)}월 ${Number(dd)}일` : r.date.slice(5);
+          return `• ${korMonthDay} : ${parts.join(', ') || '빈통회수'} (${money(r.totalAmount)} / ${statusStr})`;
         }).join('\n');
 
         const sup = getSupplierInfo();
@@ -5934,7 +5937,7 @@
 
         const copyPayload =
           `[${getCompanyName()} 거래내역 안내]\n\n` +
-          `거래처: ${cName}\n` +
+          `거래처: ${stmtClientName}\n` +
           `기간: ${periodLabel}\n` +
           `-------------------------\n` +
           `${detailLines}\n` +
