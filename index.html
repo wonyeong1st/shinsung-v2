@@ -94,6 +94,23 @@
         box-shadow: none !important;
       }
     }
+
+    /* 큰글씨 모드 (+2px, 박스/여백 고정, A4 명세표 제외) */
+    html.large-font .text-\[9px\]  { font-size: 11px !important; }
+    html.large-font .text-\[10px\] { font-size: 12px !important; }
+    html.large-font .text-\[11px\] { font-size: 13px !important; }
+    html.large-font .text-xs      { font-size: 14px !important; line-height: 1.4 !important; }
+    html.large-font .text-sm      { font-size: 16px !important; line-height: 1.45 !important; }
+    html.large-font .text-base,
+    html.large-font .text-\[16px\] { font-size: 18px !important; line-height: 1.45 !important; }
+    html.large-font .text-\[17px\] { font-size: 19px !important; }
+    html.large-font .text-lg      { font-size: 20px !important; line-height: 1.4 !important; }
+    html.large-font .text-xl      { font-size: 22px !important; line-height: 1.35 !important; }
+    html.large-font .text-2xl     { font-size: 26px !important; line-height: 1.3 !important; }
+    html.large-font .text-\[28px\] { font-size: 30px !important; }
+    html.large-font .text-\[32px\] { font-size: 34px !important; }
+    html.large-font #tsSheetPaper,
+    html.large-font #tsSheetPaper * { font-size: revert; }
   </style>
 </head>
 <body class="bg-[#F8F9FA] text-[#191F28] font-sans antialiased selection:bg-[#DBEAFE] selection:text-[#1D4ED8] min-h-screen">
@@ -8011,11 +8028,19 @@
    * 9. TAB 5: 통합 설정
    * =================================================================== */
   function renderSettingsTab() {
+    const lfOn = isLargeFontEnabled();
     setHeader({
       title: '통합 설정',
       badge: '데이터·단가',
       showBack: false,
-      rightHtml: ''
+      rightHtml: `
+        <button type="button" id="largeFontToggleBtn" role="switch" aria-checked="${lfOn ? 'true' : 'false'}" onclick="toggleLargeFontMode()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border border-[#E5E8EB] bg-[#F8F9FA] hover:bg-[#F2F4F6] transition-colors shrink-0">
+          <span class="text-xs font-bold text-[#333D4B]">큰글씨</span>
+          <span data-lf-track class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${lfOn ? 'bg-[#2563EB]' : 'bg-[#D1D6DB]'}">
+            <span data-lf-knob class="inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${lfOn ? 'translate-x-[18px]' : 'translate-x-[3px]'}"></span>
+          </span>
+        </button>
+      `
     });
 
     const activePersonalRateToday = getEffectivePersonalRate(todayISO());
@@ -10472,8 +10497,49 @@
   }
 
   /* ===================================================================
+   * 10-4. 큰글씨 모드 (기기별 저장)
+   * =================================================================== */
+  const LARGE_FONT_KEY = 'shinsungLargeFontMode';
+
+  function isLargeFontEnabled() {
+    try {
+      return localStorage.getItem(LARGE_FONT_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function applyLargeFontMode(enabled) {
+    document.documentElement.classList.toggle('large-font', !!enabled);
+  }
+
+  function toggleLargeFontMode() {
+    const next = !isLargeFontEnabled();
+    try {
+      localStorage.setItem(LARGE_FONT_KEY, next ? '1' : '0');
+    } catch (e) {}
+    applyLargeFontMode(next);
+    const btn = document.getElementById('largeFontToggleBtn');
+    if (btn) {
+      btn.setAttribute('aria-checked', next ? 'true' : 'false');
+      const track = btn.querySelector('[data-lf-track]');
+      const knob = btn.querySelector('[data-lf-knob]');
+      if (track) {
+        track.classList.toggle('bg-[#2563EB]', next);
+        track.classList.toggle('bg-[#D1D6DB]', !next);
+      }
+      if (knob) {
+        knob.classList.toggle('translate-x-[18px]', next);
+        knob.classList.toggle('translate-x-[3px]', !next);
+      }
+    }
+    showToast(next ? '큰글씨 모드가 켜졌습니다. (+2px)' : '기본 글씨 크기로 돌아왔습니다.');
+  }
+
+  /* ===================================================================
    * 11. 앱 초기화 및 스플래시 종료
    * =================================================================== */
+  applyLargeFontMode(isLargeFontEnabled());
   history.replaceState({ tab: 'io', ioSubScreen: 'home' }, '', '#io');
   renderApp();
   initFirebaseCloud();
