@@ -111,6 +111,27 @@
     html.large-font .text-\[32px\] { font-size: 34px !important; }
     html.large-font #tsSheetPaper,
     html.large-font #tsSheetPaper * { font-size: revert; }
+
+    /* 가로 스와이프 탭 전환 */
+    html, body {
+      overflow-x: hidden;
+    }
+    #appMain {
+      touch-action: pan-y;
+    }
+    #swipeTabHint {
+      position: fixed;
+      top: 50%;
+      z-index: 45;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(-50%) scale(0.92);
+      transition: opacity 120ms ease, transform 120ms ease;
+    }
+    #swipeTabHint.is-visible {
+      opacity: 1;
+      transform: translateY(-50%) scale(1);
+    }
   </style>
 </head>
 <body class="bg-[#F8F9FA] text-[#191F28] font-sans antialiased selection:bg-[#DBEAFE] selection:text-[#1D4ED8] min-h-screen">
@@ -10057,7 +10078,7 @@
             });
           });
           depositInboxState.cloudItems = items;
-          if (state.tab === 'sales' && state.salesSubTab === 'unpaid') {
+          if (state.activeTab === 'sales' && state.salesSubTab === 'unpaid') {
             renderUnpaidView();
           }
         }, (err) => {
@@ -10306,7 +10327,7 @@
         receivedAt: Date.now()
       });
       saveLocalDepositInbox();
-      if (state.tab === 'sales' && state.salesSubTab === 'unpaid') renderUnpaidView();
+      if (state.activeTab === 'sales' && state.salesSubTab === 'unpaid') renderUnpaidView();
       showToast(`${parsed.sender} ${money(parsed.amount)} 대기함에 추가됨`);
       openDepositInboxModal();
     };
@@ -10369,7 +10390,7 @@
       if (ignoreBtn) {
         ignoreBtn.onclick = () => {
           removeDepositItem(item);
-          if (state.tab === 'sales' && state.salesSubTab === 'unpaid') renderUnpaidView();
+          if (state.activeTab === 'sales' && state.salesSubTab === 'unpaid') renderUnpaidView();
           showToast('입금 알림을 대기함에서 제외했습니다.');
           openDepositInboxModal();
         };
@@ -10537,9 +10558,241 @@
   }
 
   /* ===================================================================
+   * 10-5. 모바일 물리 기반 가로 스와이프 탭 전환 (거리 + 속도 판정)
+   * =================================================================== */
+  function initHorizontalTabSwipe() {
+    const TAB_ORDER = ['io', 'clients', 'delivery', 'sales', 'settings'];
+    const TAB_LABELS = {
+      io: '입출고',
+      clients: '거래처',
+      delivery: '배송',
+      sales: '매출',
+      settings: '설정'
+    };
+
+    const mainEl = document.getElementById('appMain');
+    if (!mainEl) return;
+
+    let hintEl = document.getElementById('swipeTabHint');
+    if (!hintEl) {
+      hintEl = document.createElement('div');
+      hintEl.id = 'swipeTabHint';
+      hintEl.className = 'px-3 py-1.5 rounded-full bg-white/95 border border-[#E5E8EB] text-xs font-bold text-[#191F28] shadow-sm';
+      document.body.appendChild(hintEl);
+    }
+
+    let tracking = false;
+    let locked = null; // null | 'horizontal' | 'vertical'
+    let animating = false;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastTime = 0;
+    let velocityX = 0; // px/ms
+    let currentDx = 0;
+
+    function isHorizontallyScrollable(el) {
+      let node = el;
+      while (node && node !== mainEl && node !== document.body) {
+        if (node.scrollWidth > node.clientWidth + 4) {
+          const st = window.getComputedStyle(node);
+          if (st.overflowX === 'auto' || st.overflowX === 'scroll') return true;
+        }
+        node = node.parentElement;
+      }
+      return false;
+    }
+
+    function canStartSwipe(e) {
+      if (animating) return false;
+      if (!e.touches || e.touches.length !== 1) return false;
+      const modalRoot = document.getElementById('modalRoot');
+      if (modalRoot && !modalRoot.classList.contains('hidden')) return false;
+      if (state.activeTab === 'io' && state.ioSubScreen !== 'home') return false;
+      if (state.activeTab === 'delivery' && state.deliveryReorderMode) return false;
+
+      const t = e.touches[0];
+      // 갤럭시/iOS 시스템 뒤로가기 제스처 영역(양 끝 18px) 보호
+      if (t.clientX < 18 || t.clientX > window.innerWidth - 18) return false;
+
+      const target = e.target;
+      if (target && target.closest('input, textarea, select, [data-no-swipe]')) return false;
+      if (isHorizontallyScrollable(target)) return false;
+
+      return true;
+    }
+
+    function hideHint() {
+      hintEl.classList.remove('is-visible');
+    }
+
+    function updateHint(dx, canMove, targetTab) {
+      if (!canMove || !targetTab || Math.abs(dx) < 24) {
+        hideHint();
+        return;
+      }
+      if (dx < 0) {
+        hintEl.style.left = '';
+        hintEl.style.right = '14px';
+        hintEl.textContent = `${TAB_LABELS[targetTab]} →`;
+      } else {
+        hintEl.style.right = '';
+        hintEl.style.left = '14px';
+        hintEl.textContent = `← ${TAB_LABELS[targetTab]}`;
+      }
+      hintEl.classList.add('is-visible');
+    }
+
+    function resetMainStyle() {
+      mainEl.style.transition = '';
+      mainEl.style.transform = '';
+      mainEl.style.opacity = '';
+      mainEl.style.willChange = '';
+    }
+
+    document.addEventListener('touchstart', (e) => {
+      if (!canStartSwipe(e)) {
+        tracking = false;
+        return;
+      }
+      const t = e.touches[0];
+      tracking = true;
+      locked = null;
+      startX = t.clientX;
+      startY = t.clientY;
+      lastX = t.clientX;
+      lastTime = performance.now();
+      velocityX = 0;
+      currentDx = 0;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!tracking || !e.touches || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (locked === null) {
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX < 10 && absY < 10) return;
+        if (absY > absX * 1.15) {
+          locked = 'vertical';
+          tracking = false;
+          return;
+        }
+        if (absX > absY * 1.2) {
+          locked = 'horizontal';
+          mainEl.style.willChange = 'transform, opacity';
+          mainEl.style.transition = 'none';
+        } else {
+          return;
+        }
+      }
+
+      if (locked !== 'horizontal') return;
+      if (e.cancelable) e.preventDefault();
+
+      const now = performance.now();
+      const dt = now - lastTime;
+      if (dt > 0) {
+        const instV = (t.clientX - lastX) / dt;
+        velocityX = velocityX * 0.4 + instV * 0.6;
+      }
+      lastX = t.clientX;
+      lastTime = now;
+      currentDx = dx;
+
+      const curIdx = TAB_ORDER.indexOf(state.activeTab);
+      const nextIdx = dx < 0 ? curIdx + 1 : curIdx - 1;
+      const canMove = nextIdx >= 0 && nextIdx < TAB_ORDER.length;
+
+      let visualX;
+      if (canMove) {
+        visualX = dx * 0.92;
+        const progress = Math.min(1, Math.abs(dx) / window.innerWidth);
+        mainEl.style.opacity = String(1 - progress * 0.16);
+      } else {
+        // 양 끝 탭에서는 부드러운 고무줄 저항감
+        visualX = Math.sign(dx) * Math.min(42, Math.abs(dx) * 0.22);
+        mainEl.style.opacity = '1';
+      }
+      mainEl.style.transform = `translate3d(${visualX}px, 0, 0)`;
+      updateHint(dx, canMove, canMove ? TAB_ORDER[nextIdx] : null);
+    }, { passive: false });
+
+    function finishSwipe() {
+      if (!tracking) return;
+      const wasHorizontal = locked === 'horizontal';
+      tracking = false;
+      locked = null;
+      hideHint();
+
+      if (!wasHorizontal) return;
+
+      const curIdx = TAB_ORDER.indexOf(state.activeTab);
+      const nextIdx = currentDx < 0 ? curIdx + 1 : curIdx - 1;
+      const canMove = nextIdx >= 0 && nextIdx < TAB_ORDER.length;
+
+      const distThreshold = Math.min(window.innerWidth * 0.30, 125);
+      const absDx = Math.abs(currentDx);
+      const absVel = Math.abs(velocityX);
+      const sameDir = velocityX === 0 || Math.sign(velocityX) === Math.sign(currentDx);
+
+      // 거리 기준(천천히 길게) 또는 속도 기준(짧고 빠르게 휙)
+      const shouldSwitch = canMove && (
+        absDx >= distThreshold ||
+        (absDx >= 28 && absVel >= 0.45 && sameDir)
+      );
+
+      if (shouldSwitch) {
+        animating = true;
+        const targetTab = TAB_ORDER[nextIdx];
+        const dir = currentDx < 0 ? -1 : 1; // -1: 왼쪽으로 밀어 다음 탭, +1: 오른쪽으로 밀어 이전 탭
+        const exitX = dir * Math.min(window.innerWidth * 0.38, 160);
+
+        mainEl.style.transition = 'transform 130ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease-out';
+        mainEl.style.transform = `translate3d(${exitX}px, 0, 0)`;
+        mainEl.style.opacity = '0';
+
+        setTimeout(() => {
+          tap(10);
+          switchTab(targetTab);
+          const enterFrom = -dir * Math.min(window.innerWidth * 0.24, 96);
+          mainEl.style.transition = 'none';
+          mainEl.style.transform = `translate3d(${enterFrom}px, 0, 0)`;
+          mainEl.style.opacity = '0.35';
+          void mainEl.offsetWidth;
+          mainEl.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out';
+          mainEl.style.transform = 'translate3d(0, 0, 0)';
+          mainEl.style.opacity = '1';
+
+          setTimeout(() => {
+            resetMainStyle();
+            animating = false;
+          }, 230);
+        }, 130);
+      } else {
+        animating = true;
+        mainEl.style.transition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out';
+        mainEl.style.transform = 'translate3d(0, 0, 0)';
+        mainEl.style.opacity = '1';
+        setTimeout(() => {
+          resetMainStyle();
+          animating = false;
+        }, 250);
+      }
+    }
+
+    document.addEventListener('touchend', finishSwipe, { passive: true });
+    document.addEventListener('touchcancel', finishSwipe, { passive: true });
+  }
+
+  /* ===================================================================
    * 11. 앱 초기화 및 스플래시 종료
    * =================================================================== */
   applyLargeFontMode(isLargeFontEnabled());
+  initHorizontalTabSwipe();
   history.replaceState({ tab: 'io', ioSubScreen: 'home' }, '', '#io');
   renderApp();
   initFirebaseCloud();
