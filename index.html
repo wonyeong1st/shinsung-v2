@@ -11342,7 +11342,7 @@
     let month = opts.month !== undefined ? opts.month : state.ledgerMonth;
     let closingFilter = opts.closingFilter || (['25', 'eom', 'other'].includes(state.ledgerClosingFilter) ? state.ledgerClosingFilter : '25');
     let issueDate = opts.issueDate || getDefaultHometaxIssueDate(year, month, closingFilter);
-    let receiptType = opts.receiptType || '02'; // '02' 청구, '01' 영수
+    let receiptType = opts.receiptType || 'auto'; // 'auto' 자동, '02' 청구, '01' 영수
     let selectedMap = opts.selectedMap || null;
 
     function buildCandidates() {
@@ -11371,6 +11371,7 @@
         const bizDigits = digitsOnly(ti.bizNo);
         const hasBizNo = bizDigits.length === 10 || bizDigits.length === 13;
 
+        const isAllPaid = recs.length > 0 && recs.every(r => r.paid || getRecordUnpaidAmount(r) <= 0);
         list.push({
           client,
           range,
@@ -11379,7 +11380,8 @@
           vatTotal,
           grandTotal,
           taxInfo: ti,
-          hasBizNo
+          hasBizNo,
+          isAllPaid
         });
       });
 
@@ -11452,8 +11454,9 @@
               <div>
                 <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">영수 / 청구 구분</label>
                 <select id="htReceiptType" class="w-full border border-[#D1D6DB] bg-white rounded-[6px] px-2 py-1.5 text-xs font-bold">
-                  <option value="02" ${receiptType === '02' ? 'selected' : ''}>청구 (02)</option>
-                  <option value="01" ${receiptType === '01' ? 'selected' : ''}>영수 (01)</option>
+                  <option value="auto" ${receiptType === 'auto' ? 'selected' : ''}>자동 (완납=영수)</option>
+                  <option value="02" ${receiptType === '02' ? 'selected' : ''}>일괄 청구 (02)</option>
+                  <option value="01" ${receiptType === '01' ? 'selected' : ''}>일괄 영수 (01)</option>
                 </select>
               </div>
             </div>
@@ -11554,7 +11557,7 @@
         issueDate = ev.target.value || todayISO();
       };
       document.getElementById('htReceiptType').onchange = (ev) => {
-        receiptType = ev.target.value || '02';
+        receiptType = ev.target.value || 'auto';
       };
 
       const listEl = document.getElementById('htCandidateList');
@@ -11723,7 +11726,7 @@
         row[base + 7] = '';         // 품목비고
       });
 
-      row[58] = receiptType === '01' ? '01' : '02';
+      row[58] = receiptType === '01' ? '01' : (receiptType === '02' ? '02' : (entry.isAllPaid ? '01' : '02'));
       aoa.push(row);
     });
 
