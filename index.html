@@ -11446,17 +11446,17 @@
               `).join('')}
             </div>
 
-            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-[#E5E8EB]">
-              <div>
+            <div class="grid grid-cols-5 gap-2 pt-1 border-t border-[#E5E8EB]">
+              <div class="col-span-3">
                 <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">작성일자 (발급일)</label>
                 <input id="htIssueDate" type="date" value="${issueDate}" class="w-full border border-[#D1D6DB] bg-white rounded-[6px] px-2 py-1.5 text-xs font-bold tabular-nums" />
               </div>
-              <div>
+              <div class="col-span-2">
                 <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">영수 / 청구 구분</label>
                 <select id="htReceiptType" class="w-full border border-[#D1D6DB] bg-white rounded-[6px] px-2 py-1.5 text-xs font-bold">
-                  <option value="auto" ${receiptType === 'auto' ? 'selected' : ''}>자동 (완납=영수)</option>
-                  <option value="02" ${receiptType === '02' ? 'selected' : ''}>일괄 청구 (02)</option>
-                  <option value="01" ${receiptType === '01' ? 'selected' : ''}>일괄 영수 (01)</option>
+                  <option value="auto" ${receiptType === 'auto' ? 'selected' : ''}>자동</option>
+                  <option value="02" ${receiptType === '02' ? 'selected' : ''}>청구 (02)</option>
+                  <option value="01" ${receiptType === '01' ? 'selected' : ''}>영수 (01)</option>
                 </select>
               </div>
             </div>
