@@ -4297,11 +4297,22 @@
     const existingPlanned = task.plannedItems || null;
     const qty189Val = existingPlanned ? num(existingPlanned.qty189) : 0;
     const otherCatalog = state.items.filter(it => it.name !== '18.9L');
+    const catalogNames = new Set(otherCatalog.map(it => it.name));
     const extraQtyMap = {};
     otherCatalog.forEach(it => { extraQtyMap[it.name] = 0; });
+    const epCustomExtras = [];
     if (existingPlanned && Array.isArray(existingPlanned.extraItems)) {
       existingPlanned.extraItems.forEach(ex => {
-        if (ex && ex.name) extraQtyMap[ex.name] = num(ex.qty);
+        if (!ex || !ex.name) return;
+        if (catalogNames.has(ex.name) && !ex.isCustom) {
+          extraQtyMap[ex.name] = num(ex.qty);
+        } else {
+          epCustomExtras.push({
+            name: ex.name,
+            qty: Math.max(1, num(ex.qty) || 1),
+            price: ex.price !== undefined ? num(ex.price) : ''
+          });
+        }
       });
     }
     const memoVal = task.note || '';
@@ -4356,6 +4367,12 @@
               </div>
             `).join('')}
           </div>
+          <div class="pt-2 border-t border-[#E5E8EB] space-y-1.5">
+            <div id="epCustomExtraList" class="space-y-1.5"></div>
+            <button type="button" id="epAddCustomExtraBtn" class="w-full py-2 px-2.5 rounded-[8px] border border-dashed border-[#BFDBFE] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-xs font-bold transition">
+              + 직접 입력 품목 추가 (기본료 · 생수 등)
+            </button>
+          </div>
         </div>
 
         <div class="space-y-1">
@@ -4385,6 +4402,42 @@
     });
     document.querySelectorAll('input[data-ep-ex-qty]').forEach(bindAutoSelectInput);
 
+    const epCustomListEl = document.getElementById('epCustomExtraList');
+    function appendEpCustomRow(item = { name: '', qty: 1, price: '' }, autoFocus = false) {
+      const row = document.createElement('div');
+      row.className = 'ep-custom-row bg-white border border-[#BFDBFE] rounded-[8px] p-2 space-y-1.5';
+      row.innerHTML = `
+        <div class="flex items-center gap-1.5">
+          <input type="text" data-ep-c-name value="${escapeHtml(item.name || '')}" placeholder="품목명 직접 입력 (예: 생수 (12월))" class="flex-1 min-w-0 border border-[#D1D6DB] px-2 py-1.5 rounded-[6px] text-xs font-bold text-[#191F28] bg-[#F8F9FA] outline-none focus:bg-white focus:border-[#2563EB]" />
+          <button type="button" data-ep-c-del class="w-7 h-7 rounded-[6px] bg-[#FEF2F2] text-[#B91C1C] text-xs font-bold shrink-0">✕</button>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1">
+            <span class="text-[10px] font-bold text-[#6B7684]">단가</span>
+            <input type="number" inputmode="numeric" data-ep-c-price value="${item.price !== '' && item.price !== undefined ? num(item.price) : ''}" placeholder="선택" class="w-20 border border-[#E5E8EB] px-1.5 py-1 rounded-[6px] text-right text-xs font-bold bg-[#F8F9FA] outline-none focus:bg-white focus:border-[#2563EB]" />
+            <span class="text-[10px] text-[#8B95A1]">원</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-ep-c-step="-1" class="w-7 h-7 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">−</button>
+            <input type="number" inputmode="numeric" data-ep-c-qty value="${Math.max(1, num(item.qty) || 1)}" class="w-12 border border-[#D1D6DB] py-1 px-1.5 rounded-[6px] text-right font-bold text-xs bg-white" />
+            <button type="button" data-ep-c-step="1" class="w-7 h-7 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">+</button>
+          </div>
+        </div>
+      `;
+      epCustomListEl.appendChild(row);
+      const qInp = row.querySelector('[data-ep-c-qty]');
+      const pInp = row.querySelector('[data-ep-c-price]');
+      bindAutoSelectInput(qInp);
+      bindAutoSelectInput(pInp);
+      row.querySelector('[data-ep-c-del]').onclick = () => row.remove();
+      row.querySelectorAll('[data-ep-c-step]').forEach(b => {
+        b.onclick = () => { qInp.value = Math.max(0, num(qInp.value) + Number(b.dataset.epCStep)); };
+      });
+      if (autoFocus) row.querySelector('[data-ep-c-name]').focus();
+    }
+    epCustomExtras.forEach(it => appendEpCustomRow(it, false));
+    document.getElementById('epAddCustomExtraBtn').onclick = () => appendEpCustomRow({ name: '', qty: 1, price: '' }, true);
+
     function commitPendingEdit(clearQuantities = false) {
       const nextNote = (document.getElementById('epNote')?.value || '').trim();
       let plannedItems = null;
@@ -4394,6 +4447,16 @@
         document.querySelectorAll('input[data-ep-ex-qty]').forEach(inp => {
           const q = Math.max(0, num(inp.value));
           if (q > 0) extras.push({ name: inp.dataset.epExName, qty: q });
+        });
+        epCustomListEl.querySelectorAll('.ep-custom-row').forEach(row => {
+          const cName = (row.querySelector('[data-ep-c-name]')?.value || '').trim();
+          const cQty = Math.max(0, num(row.querySelector('[data-ep-c-qty]')?.value));
+          const pRaw = (row.querySelector('[data-ep-c-price]')?.value || '').trim();
+          if (cName && cQty > 0) {
+            const entry = { name: cName, qty: cQty, isCustom: true };
+            if (pRaw !== '') entry.price = Math.max(0, num(pRaw));
+            extras.push(entry);
+          }
         });
         if (q189 > 0 || extras.length > 0) {
           plannedItems = { qty189: q189, extraItems: extras };
@@ -4451,6 +4514,7 @@
     const otherCatalog = state.items.filter(it => it.name !== '18.9L');
     const extraQtyMap = {};
     otherCatalog.forEach(it => { extraQtyMap[it.name] = 0; });
+    let msCustomExtras = [];
     let memoVal = '';
 
     const tomorrow = addDaysISO(todayISO(), 1);
@@ -4667,6 +4731,12 @@
                   </div>
                 `).join('')}
               </div>
+              <div class="pt-2 border-t border-[#E5E8EB] space-y-1.5">
+                <div id="msCustomExtraList" class="space-y-1.5"></div>
+                <button type="button" id="msAddCustomExtraBtn" class="w-full py-2 px-2.5 rounded-[8px] border border-dashed border-[#BFDBFE] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-xs font-bold transition">
+                  + 직접 입력 품목 추가 (기본료 · 생수 등)
+                </button>
+              </div>
             </div>
 
             <div class="space-y-1">
@@ -4696,10 +4766,55 @@
         });
         document.querySelectorAll('input[data-ms-ex-qty]').forEach(bindAutoSelectInput);
 
+        const msCustomListEl = document.getElementById('msCustomExtraList');
+        function appendMsCustomRow(item = { name: '', qty: 1, price: '' }, autoFocus = false) {
+          const row = document.createElement('div');
+          row.className = 'ms-custom-row bg-white border border-[#BFDBFE] rounded-[8px] p-2 space-y-1.5';
+          row.innerHTML = `
+            <div class="flex items-center gap-1.5">
+              <input type="text" data-ms-c-name value="${escapeHtml(item.name || '')}" placeholder="품목명 직접 입력 (예: 생수 (12월))" class="flex-1 min-w-0 border border-[#D1D6DB] px-2 py-1.5 rounded-[6px] text-xs font-bold text-[#191F28] bg-[#F8F9FA] outline-none focus:bg-white focus:border-[#2563EB]" />
+              <button type="button" data-ms-c-del class="w-7 h-7 rounded-[6px] bg-[#FEF2F2] text-[#B91C1C] text-xs font-bold shrink-0">✕</button>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1">
+                <span class="text-[10px] font-bold text-[#6B7684]">단가</span>
+                <input type="number" inputmode="numeric" data-ms-c-price value="${item.price !== '' && item.price !== undefined ? num(item.price) : ''}" placeholder="선택" class="w-20 border border-[#E5E8EB] px-1.5 py-1 rounded-[6px] text-right text-xs font-bold bg-[#F8F9FA] outline-none focus:bg-white focus:border-[#2563EB]" />
+                <span class="text-[10px] text-[#8B95A1]">원</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-ms-c-step="-1" class="w-7 h-7 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">−</button>
+                <input type="number" inputmode="numeric" data-ms-c-qty value="${Math.max(1, num(item.qty) || 1)}" class="w-12 border border-[#D1D6DB] py-1 px-1.5 rounded-[6px] text-right font-bold text-xs bg-white" />
+                <button type="button" data-ms-c-step="1" class="w-7 h-7 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">+</button>
+              </div>
+            </div>
+          `;
+          msCustomListEl.appendChild(row);
+          const qInp = row.querySelector('[data-ms-c-qty]');
+          const pInp = row.querySelector('[data-ms-c-price]');
+          bindAutoSelectInput(qInp);
+          bindAutoSelectInput(pInp);
+          row.querySelector('[data-ms-c-del]').onclick = () => row.remove();
+          row.querySelectorAll('[data-ms-c-step]').forEach(b => {
+            b.onclick = () => { qInp.value = Math.max(0, num(qInp.value) + Number(b.dataset.msCStep)); };
+          });
+          if (autoFocus) row.querySelector('[data-ms-c-name]').focus();
+        }
+        msCustomExtras.forEach(it => appendMsCustomRow(it, false));
+        document.getElementById('msAddCustomExtraBtn').onclick = () => appendMsCustomRow({ name: '', qty: 1, price: '' }, true);
+
         function captureStep2State() {
           qty189Val = num(inp189.value);
           document.querySelectorAll('input[data-ms-ex-qty]').forEach(inp => {
             extraQtyMap[inp.dataset.msExName] = num(inp.value);
+          });
+          msCustomExtras = [];
+          msCustomListEl.querySelectorAll('.ms-custom-row').forEach(row => {
+            const cName = (row.querySelector('[data-ms-c-name]')?.value || '').trim();
+            const cQty = Math.max(0, num(row.querySelector('[data-ms-c-qty]')?.value));
+            const pRaw = (row.querySelector('[data-ms-c-price]')?.value || '').trim();
+            if (cName || pRaw !== '') {
+              msCustomExtras.push({ name: cName, qty: cQty, price: pRaw !== '' ? Math.max(0, num(pRaw)) : '' });
+            }
           });
           memoVal = (document.getElementById('msNote')?.value || '').trim();
         }
@@ -4717,6 +4832,13 @@
             const extras = [];
             Object.keys(extraQtyMap).forEach(name => {
               if (num(extraQtyMap[name]) > 0) extras.push({ name, qty: num(extraQtyMap[name]) });
+            });
+            msCustomExtras.forEach(it => {
+              if (it.name && num(it.qty) > 0) {
+                const entry = { name: it.name, qty: num(it.qty), isCustom: true };
+                if (it.price !== '' && it.price !== undefined) entry.price = num(it.price);
+                extras.push(entry);
+              }
             });
             if (qty189Val > 0 || extras.length > 0) {
               plannedItems = { qty189: qty189Val, extraItems: extras };
@@ -4814,9 +4936,13 @@
     const defaultPaid = editingRecord ? !!editingRecord.paid : (defaultPay !== '월말정산');
 
     const otherCatalog = state.items.filter(it => it.name !== '18.9L');
+    const cdCatalogNames = new Set(otherCatalog.map(it => it.name));
     const prefilledExtras = editingRecord
       ? (editingRecord.extraItems || [])
       : (planned?.extraItems || []);
+    const initialCdCustomExtras = prefilledExtras
+      .filter(ex => ex && ex.name && (!cdCatalogNames.has(ex.name) || ex.isCustom))
+      .map(ex => ({ name: ex.name, qty: num(ex.qty), price: ex.price !== undefined ? num(ex.price) : 0 }));
     const hasInitialExtra = prefilledExtras.length > 0 || isPet || (isOneTime && defaultQty189 === 0);
     const clientUnpaidTotal = getClientTotalUnpaid(isOneTime ? null : clientId, cName);
     const prevPrepaidUsed = editingRecord ? num(editingRecord.prepaidUsed) : 0;
@@ -4902,6 +5028,12 @@
                 </div>
               `;
             }).join('')}
+            <div class="pt-2 border-t border-[#E5E8EB] space-y-1.5">
+              <div id="cdCustomExtraList" class="space-y-1.5"></div>
+              <button type="button" id="cdAddCustomExtraBtn" class="w-full py-2 px-2.5 rounded-[8px] border border-dashed border-[#BFDBFE] bg-white hover:bg-[#EFF6FF] text-[#2563EB] text-xs font-bold transition">
+                + 직접 입력 품목 추가 (기본료 · 생수 등)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -4992,6 +5124,15 @@
         const pInp = extraWrap.querySelector(`input[data-ex-price="${idx}"]`);
         const p = num(pInp?.value);
         if (q !== 0) {
+          activeExtraCount++;
+          total += q * p;
+        }
+      });
+      extraWrap.querySelectorAll('.cd-custom-row').forEach(row => {
+        const cName = (row.querySelector('[data-cd-c-name]')?.value || '').trim();
+        const q = num(row.querySelector('[data-cd-c-qty]')?.value);
+        const p = num(row.querySelector('[data-cd-c-price]')?.value);
+        if (cName && q !== 0) {
           activeExtraCount++;
           total += q * p;
         }
@@ -5097,6 +5238,53 @@
       el.addEventListener('input', recalcDeliveryModal);
     });
 
+    const cdCustomListEl = document.getElementById('cdCustomExtraList');
+    function appendCdCustomRow(item = { name: '', qty: 1, price: 0 }, autoFocus = false) {
+      const row = document.createElement('div');
+      row.className = 'cd-custom-row bg-white border border-[#BFDBFE] rounded-[8px] p-2 space-y-1.5';
+      row.innerHTML = `
+        <div class="flex items-center gap-1.5">
+          <input type="text" data-cd-c-name value="${escapeHtml(item.name || '')}" placeholder="품목명 직접 입력 (예: 생수 (12월))" class="flex-1 min-w-0 border border-[#D1D6DB] px-2 py-1.5 rounded-[6px] text-xs font-bold text-[#191F28] bg-[#F8F9FA] outline-none focus:bg-white focus:border-[#2563EB]" />
+          <button type="button" data-cd-c-del class="w-7 h-7 rounded-[6px] bg-[#FEF2F2] text-[#B91C1C] text-xs font-bold shrink-0">✕</button>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1">
+            <span class="text-[10px] text-[#8B95A1]">판매가</span>
+            <input type="number" inputmode="numeric" data-cd-c-price value="${num(item.price)}" class="w-20 border border-[#E5E8EB] px-1.5 py-0.5 rounded text-right text-xs font-bold bg-[#F8F9FA]" />
+            <span class="text-[10px] text-[#8B95A1]">원</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-cd-c-step="-1" class="w-8 h-8 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">−</button>
+            <input type="number" inputmode="numeric" data-cd-c-qty value="${Math.max(0, num(item.qty))}" class="w-12 border border-[#D1D6DB] py-1 px-1.5 rounded-[6px] text-right font-bold text-xs bg-white" />
+            <button type="button" data-cd-c-step="1" class="w-8 h-8 rounded-[6px] bg-[#F2F4F6] font-bold text-[#333D4B]">+</button>
+          </div>
+        </div>
+      `;
+      cdCustomListEl.appendChild(row);
+      const nameInp = row.querySelector('[data-cd-c-name]');
+      const qInp = row.querySelector('[data-cd-c-qty]');
+      const pInp = row.querySelector('[data-cd-c-price]');
+      [qInp, pInp].forEach(el => {
+        bindAutoSelectInput(el);
+        el.addEventListener('input', recalcDeliveryModal);
+      });
+      nameInp.addEventListener('input', recalcDeliveryModal);
+      row.querySelector('[data-cd-c-del]').onclick = () => {
+        row.remove();
+        recalcDeliveryModal();
+      };
+      row.querySelectorAll('[data-cd-c-step]').forEach(b => {
+        b.onclick = () => {
+          qInp.value = Math.max(0, num(qInp.value) + Number(b.dataset.cdCStep));
+          recalcDeliveryModal();
+        };
+      });
+      if (autoFocus) nameInp.focus();
+      recalcDeliveryModal();
+    }
+    initialCdCustomExtras.forEach(it => appendCdCustomRow(it, false));
+    document.getElementById('cdAddCustomExtraBtn').onclick = () => appendCdCustomRow({ name: '', qty: 1, price: 0 }, true);
+
     const usePrepaidCheck = document.getElementById('cdUsePrepaid');
     if (usePrepaidCheck) {
       usePrepaidCheck.addEventListener('change', () => {
@@ -5145,6 +5333,15 @@
             client.customItemPrices[name] = 0;
             clientUpdated = true;
           }
+        }
+      });
+
+      cdCustomListEl.querySelectorAll('.cd-custom-row').forEach(row => {
+        const cName = (row.querySelector('[data-cd-c-name]')?.value || '').trim();
+        const cQty = num(row.querySelector('[data-cd-c-qty]')?.value);
+        const cPrice = num(row.querySelector('[data-cd-c-price]')?.value);
+        if (cName && cQty > 0) {
+          extraItems.push({ name: cName, qty: cQty, price: cPrice, isCustom: true });
         }
       });
 
