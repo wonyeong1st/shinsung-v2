@@ -11461,7 +11461,7 @@
 
           <div class="space-y-1.5">
             <div class="flex items-center justify-between px-0.5">
-              <span class="text-xs font-bold text-[#191F28] tabular-nums">대상 거래처 (${selectedList.length} / ${candidates.length}곳 선택)</span>
+              <span id="htSelectedCount" class="text-xs font-bold text-[#191F28] tabular-nums">대상 거래처 (${selectedList.length} / ${candidates.length}곳 선택)</span>
               <div class="flex items-center gap-1.5">
                 <button type="button" id="htSelectAll" class="px-2 py-0.5 rounded bg-[#F2F4F6] text-[11px] font-bold text-[#333D4B]">전체선택</button>
                 <button type="button" id="htClearAll" class="px-2 py-0.5 rounded bg-[#F2F4F6] text-[11px] font-bold text-[#6B7684]">전체해제</button>
@@ -11473,12 +11473,12 @@
                 선택한 마감 조건에 해당하는 매출 내역이 없습니다.
               </div>
             ` : `
-              <div class="border border-[#E5E8EB] rounded-[8px] divide-y divide-[#F2F4F6] max-h-64 overflow-y-auto bg-white">
+              <div id="htCandidateList" class="border border-[#E5E8EB] rounded-[8px] divide-y divide-[#F2F4F6] max-h-64 overflow-y-auto bg-white">
                 ${candidates.map(c => {
                   const checked = !!(selectedMap[c.client.id] && c.hasBizNo);
                   const itemPreview = c.itemRows.map(x => `${x.name} ${x.qty}`).join(', ');
                   return `
-                    <div class="p-2.5 flex items-center justify-between gap-2 ${checked ? 'bg-[#EFF6FF]/40' : ''}">
+                    <div data-ht-row="${c.client.id}" class="p-2.5 flex items-center justify-between gap-2 ${checked ? 'bg-[#EFF6FF]/40' : ''}">
                       <label class="flex items-start gap-2 min-w-0 flex-1 ${c.hasBizNo ? 'cursor-pointer' : 'opacity-70'}">
                         <input type="checkbox" data-ht-check="${c.client.id}" ${checked ? 'checked' : ''} ${c.hasBizNo ? '' : 'disabled'} class="mt-0.5 w-4 h-4 accent-[#2563EB] shrink-0" />
                         <div class="min-w-0 flex-1">
@@ -11504,9 +11504,9 @@
 
           <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] px-3.5 py-2.5 flex items-center justify-between text-xs tabular-nums">
             <div class="text-[#6B7684]">
-              공급가 <strong class="text-[#191F28]">${money(sumSupply)}</strong> · 세액 <strong class="text-[#191F28]">${money(sumVat)}</strong>
+              공급가 <strong id="htSumSupply" class="text-[#191F28]">${money(sumSupply)}</strong> · 세액 <strong id="htSumVat" class="text-[#191F28]">${money(sumVat)}</strong>
             </div>
-            <div class="text-sm font-bold text-[#2563EB]">${money(sumGrand)}</div>
+            <div id="htSumGrand" class="text-sm font-bold text-[#2563EB]">${money(sumGrand)}</div>
           </div>
 
           <div class="grid grid-cols-3 gap-2">
@@ -11557,39 +11557,88 @@
         receiptType = ev.target.value || '02';
       };
 
+      const listEl = document.getElementById('htCandidateList');
+      if (listEl && opts.listScrollTop) {
+        listEl.scrollTop = opts.listScrollTop;
+        opts.listScrollTop = 0;
+      }
+
+      function updateSelectionUI() {
+        const curSelected = candidates.filter(c => selectedMap[c.client.id] && c.hasBizNo);
+        const curSupply = curSelected.reduce((a, x) => a + x.supplyTotal, 0);
+        const curVat = curSelected.reduce((a, x) => a + x.vatTotal, 0);
+        const curGrand = curSupply + curVat;
+
+        const cntEl = document.getElementById('htSelectedCount');
+        if (cntEl) cntEl.textContent = `대상 거래처 (${curSelected.length} / ${candidates.length}곳 선택)`;
+        const sEl = document.getElementById('htSumSupply');
+        if (sEl) sEl.textContent = money(curSupply);
+        const vEl = document.getElementById('htSumVat');
+        if (vEl) vEl.textContent = money(curVat);
+        const gEl = document.getElementById('htSumGrand');
+        if (gEl) gEl.textContent = money(curGrand);
+
+        const dlBtn = document.getElementById('htDownloadBtn');
+        if (dlBtn) {
+          dlBtn.disabled = curSelected.length === 0;
+          dlBtn.textContent = `엑셀 다운로드 (${curSelected.length}건)`;
+          dlBtn.className = `col-span-2 py-3 rounded-[8px] font-bold text-sm transition ${
+            curSelected.length > 0 ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#9CA3AF] cursor-not-allowed'
+          }`;
+        }
+        return curSelected;
+      }
+
       document.getElementById('htSelectAll').onclick = () => {
-        candidates.forEach(c => { selectedMap[c.client.id] = c.hasBizNo; });
-        renderModal();
+        candidates.forEach(c => {
+          const next = c.hasBizNo;
+          selectedMap[c.client.id] = next;
+          const chk = document.querySelector(`[data-ht-check="${c.client.id}"]`);
+          if (chk && !chk.disabled) chk.checked = next;
+          const row = document.querySelector(`[data-ht-row="${c.client.id}"]`);
+          if (row) row.classList.toggle('bg-[#EFF6FF]/40', next);
+        });
+        updateSelectionUI();
       };
       document.getElementById('htClearAll').onclick = () => {
-        candidates.forEach(c => { selectedMap[c.client.id] = false; });
-        renderModal();
+        candidates.forEach(c => {
+          selectedMap[c.client.id] = false;
+          const chk = document.querySelector(`[data-ht-check="${c.client.id}"]`);
+          if (chk) chk.checked = false;
+          const row = document.querySelector(`[data-ht-row="${c.client.id}"]`);
+          if (row) row.classList.remove('bg-[#EFF6FF]/40');
+        });
+        updateSelectionUI();
       };
 
       document.querySelectorAll('[data-ht-check]').forEach(chk => {
         chk.onchange = () => {
           const cid = Number(chk.dataset.htCheck);
           selectedMap[cid] = chk.checked;
-          renderModal();
+          const row = document.querySelector(`[data-ht-row="${cid}"]`);
+          if (row) row.classList.toggle('bg-[#EFF6FF]/40', chk.checked);
+          updateSelectionUI();
         };
       });
 
       document.querySelectorAll('[data-ht-edit-tax]').forEach(btn => {
         btn.onclick = () => {
           const cid = Number(btn.dataset.htEditTax);
+          const savedScroll = listEl ? listEl.scrollTop : 0;
           openQuickClientTaxModal(cid, () => {
-            openHometaxBatchModal({ year, month, closingFilter, issueDate, receiptType, selectedMap });
+            openHometaxBatchModal({ year, month, closingFilter, issueDate, receiptType, selectedMap, listScrollTop: savedScroll });
           });
         };
       });
 
       document.getElementById('htDownloadBtn').onclick = () => {
-        if (selectedList.length === 0) return;
-        if (selectedList.length > 100) {
+        const curSelected = candidates.filter(c => selectedMap[c.client.id] && c.hasBizNo);
+        if (curSelected.length === 0) return;
+        if (curSelected.length > 100) {
           showToast('홈택스 일괄발급은 1회 최대 100건까지 가능합니다. 100건 이하로 선택해 주세요.');
           return;
         }
-        generateHometaxBatchExcel({ selectedList, issueDate, receiptType, year, month, closingFilter });
+        generateHometaxBatchExcel({ selectedList: curSelected, issueDate, receiptType, year, month, closingFilter });
       };
     }
 
