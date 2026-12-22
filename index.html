@@ -10,9 +10,10 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 가독성 높은 한글/영문 폰트 로드 -->
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <!-- 거래명세표 PDF 생성용 라이브러리 -->
+  <!-- 거래명세표 PDF 및 홈택스 일괄발급 엑셀 생성용 라이브러리 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- Firebase 클라우드 자동 동기화 SDK (Compat v10) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -2319,6 +2320,67 @@
             </div>
           </div>
 
+          <!-- 접이식 세금계산서 정보 (사업자등록증) -->
+          <div class="border border-[#E5E8EB] rounded-[8px] bg-[#F8F9FA] overflow-hidden">
+            <button type="button" id="cToggleTaxBtn" onclick="toggleClientTaxSection()" class="w-full px-3 py-2.5 flex items-center justify-between text-xs font-bold text-[#191F28]">
+              <span class="flex items-center gap-1.5">
+                <span>세금계산서 정보 (사업자등록증)</span>
+                <span id="cTaxFilledBadge" class="hidden px-1.5 py-0.5 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] text-[10px] font-bold">입력됨</span>
+              </span>
+              <span id="cToggleTaxArrow" class="text-[#6B7684]">▼</span>
+            </button>
+            <div id="cTaxFields" class="hidden px-3 pb-3 pt-2 space-y-2 border-t border-[#E5E8EB]">
+              <div class="text-[11px] text-[#6B7684]">계산서 발행 거래처만 입력해 두면 홈택스 일괄발급 엑셀에 자동 반영됩니다.</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">사업자등록번호 *</label>
+                  <input type="text" id="cTaxBizNo" placeholder="000-00-00000" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold tabular-nums outline-none focus:border-[#2563EB]" />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">종사업장번호 (선택)</label>
+                  <input type="text" id="cTaxSubBizNo" maxlength="4" placeholder="4자리" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold tabular-nums outline-none focus:border-[#2563EB]" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">사업자 상호</label>
+                  <input type="text" id="cTaxCorpName" placeholder="미입력 시 명세표 상호 사용" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">대표자 성명</label>
+                  <input type="text" id="cTaxCeo" placeholder="예: 홍길동" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+                </div>
+              </div>
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] font-bold text-[#6B7684]">사업장 주소 (사업자등록증 기준)</label>
+                  <button type="button" onclick="copyDeliveryAddrToTax()" class="text-[10px] font-bold text-[#2563EB] hover:underline">배송 주소 복사</button>
+                </div>
+                <input type="text" id="cTaxAddr" placeholder="배송 주소와 다를 경우 입력" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">업태</label>
+                  <input type="text" id="cTaxBizType" placeholder="예: 제조업" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">종목</label>
+                  <input type="text" id="cTaxBizItem" placeholder="예: 전자부품" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">계산서 이메일 1</label>
+                  <input type="email" id="cTaxEmail1" placeholder="tax@company.com" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-[#6B7684] block mb-1">계산서 이메일 2 (선택)</label>
+                  <input type="email" id="cTaxEmail2" placeholder="선택 입력" class="w-full px-2.5 py-2 bg-white border border-[#E5E8EB] rounded-[6px] text-xs font-semibold outline-none focus:border-[#2563EB]" />
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div>
             <label class="text-[11px] font-bold text-[#6B7684] block mb-1">메모 / 특이사항</label>
             <textarea id="cMemo" rows="2" placeholder="비밀번호, 담당자명, 특이사항 등" class="w-full px-3 py-2 bg-[#F8F9FA] border border-[#E5E8EB] rounded-[8px] text-sm font-medium focus:bg-white focus:border-[#2563EB] outline-none"></textarea>
@@ -2591,6 +2653,29 @@
     }
   }
 
+  function toggleClientTaxSection(forceOpen = null) {
+    const el = document.getElementById('cTaxFields');
+    const arrow = document.getElementById('cToggleTaxArrow');
+    if (!el) return;
+    const shouldOpen = forceOpen !== null ? forceOpen : el.classList.contains('hidden');
+    if (shouldOpen) {
+      el.classList.remove('hidden');
+      if (arrow) arrow.innerText = '▲';
+    } else {
+      el.classList.add('hidden');
+      if (arrow) arrow.innerText = '▼';
+    }
+  }
+
+  function copyDeliveryAddrToTax() {
+    const addr = (document.getElementById('cAddr')?.value || '').trim();
+    const taxAddr = document.getElementById('cTaxAddr');
+    if (taxAddr) {
+      taxAddr.value = addr;
+      showToast(addr ? '배송 주소를 복사했습니다.' : '입력된 배송 주소가 없습니다.');
+    }
+  }
+
   function updateVisitCycleUI() {
     const cycle = document.getElementById('cVisitCycle')?.value || 'irregular';
     const daysWrap = document.getElementById('cVisitDaysWrap');
@@ -2667,6 +2752,22 @@
     document.getElementById('cRental').value = item.rental || '';
     document.getElementById('cStock').value = item.stock || '';
     document.getElementById('cMemo').value = item.memo || '';
+
+    const ti = (item.taxInfo && typeof item.taxInfo === 'object') ? item.taxInfo : {};
+    const setTaxVal = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val || ''; };
+    setTaxVal('cTaxBizNo', ti.bizNo);
+    setTaxVal('cTaxSubBizNo', ti.subBizNo);
+    setTaxVal('cTaxCorpName', ti.corpName);
+    setTaxVal('cTaxCeo', ti.ceo);
+    setTaxVal('cTaxAddr', ti.addr);
+    setTaxVal('cTaxBizType', ti.bizType);
+    setTaxVal('cTaxBizItem', ti.bizItem);
+    setTaxVal('cTaxEmail1', ti.email1);
+    setTaxVal('cTaxEmail2', ti.email2);
+    const hasTaxInfo = Object.values(ti).some(v => String(v || '').trim() !== '');
+    const taxBadge = document.getElementById('cTaxFilledBadge');
+    if (taxBadge) taxBadge.classList.toggle('hidden', !hasTaxInfo);
+    toggleClientTaxSection(false);
 
     document.getElementById('cPaymentType').value = item.paymentType || '미지정';
     const closingEl = document.getElementById('cClosingDay');
@@ -2749,7 +2850,18 @@
       visitMonthlyType,
       visitMonthDay: (document.getElementById('cVisitMonthDay').value || '').trim(),
       visitMonthWeek,
-      visitMonthWeekdays: selectedMonthWeekdays
+      visitMonthWeekdays: selectedMonthWeekdays,
+      taxInfo: {
+        bizNo: (document.getElementById('cTaxBizNo')?.value || '').trim(),
+        subBizNo: (document.getElementById('cTaxSubBizNo')?.value || '').trim(),
+        corpName: (document.getElementById('cTaxCorpName')?.value || '').trim(),
+        ceo: (document.getElementById('cTaxCeo')?.value || '').trim(),
+        addr: (document.getElementById('cTaxAddr')?.value || '').trim(),
+        bizType: (document.getElementById('cTaxBizType')?.value || '').trim(),
+        bizItem: (document.getElementById('cTaxBizItem')?.value || '').trim(),
+        email1: (document.getElementById('cTaxEmail1')?.value || '').trim(),
+        email2: (document.getElementById('cTaxEmail2')?.value || '').trim()
+      }
     };
 
     if (state.editingClientId) {
@@ -5246,9 +5358,14 @@
         : (state.salesSubTab === 'ledger' ? '거래처 원장' : '집계'),
       showBack: false,
       rightHtml: `
-        <button type="button" onclick="exportSalesCSV()" class="px-2.5 py-1.5 rounded-[6px] bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold">
-          CSV
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="openHometaxBatchModal()" class="px-2.5 py-1.5 rounded-[6px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold whitespace-nowrap">
+            홈택스
+          </button>
+          <button type="button" onclick="exportSalesCSV()" class="px-2.5 py-1.5 rounded-[6px] bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold whitespace-nowrap">
+            CSV
+          </button>
+        </div>
       `
     });
 
@@ -8847,6 +8964,21 @@
             <input id="supAddr" type="text" value="${escapeHtml(rawSup.addr || '')}" placeholder="예: 천안시 동남구 신방남부길 85" class="w-full border border-[#D1D6DB] px-3 py-2 rounded-[6px] text-xs font-bold bg-white outline-none focus:border-[#2563EB]" />
           </div>
 
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="text-[11px] font-bold text-[#6B7684] block mb-0.5">업태 (홈택스용)</label>
+              <input id="supBizType" type="text" value="${escapeHtml(rawSup.bizType || '')}" placeholder="예: 도소매업" class="w-full border border-[#D1D6DB] px-2.5 py-2 rounded-[6px] text-xs font-bold bg-white outline-none focus:border-[#2563EB]" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-[#6B7684] block mb-0.5">종목 (홈택스용)</label>
+              <input id="supBizItem" type="text" value="${escapeHtml(rawSup.bizItem || '')}" placeholder="예: 생수" class="w-full border border-[#D1D6DB] px-2.5 py-2 rounded-[6px] text-xs font-bold bg-white outline-none focus:border-[#2563EB]" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-[#6B7684] block mb-0.5">종사업장 (선택)</label>
+              <input id="supSubBizNo" type="text" maxlength="4" value="${escapeHtml(rawSup.subBizNo || '')}" placeholder="4자리" class="w-full border border-[#D1D6DB] px-2.5 py-2 rounded-[6px] text-xs font-bold bg-white outline-none focus:border-[#2563EB]" />
+            </div>
+          </div>
+
           <div class="pt-2 border-t border-[#DBEAFE] space-y-2">
             <div class="text-xs font-bold text-[#191F28]">입금 계좌 안내 (카톡·문자 복사용)</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -8888,6 +9020,9 @@
         phone: (document.getElementById('supPhone')?.value || '').trim(),
         email: (document.getElementById('supEmail')?.value || '').trim(),
         addr: (document.getElementById('supAddr')?.value || '').trim(),
+        bizType: (document.getElementById('supBizType')?.value || '').trim(),
+        bizItem: (document.getElementById('supBizItem')?.value || '').trim(),
+        subBizNo: (document.getElementById('supSubBizNo')?.value || '').trim(),
         bankName: (document.getElementById('supBankName')?.value || '').trim(),
         accountNo: (document.getElementById('supAccountNo')?.value || '').trim(),
         accountHolder: (document.getElementById('supAccountHolder')?.value || '').trim()
@@ -10786,6 +10921,595 @@
 
     document.addEventListener('touchend', finishSwipe, { passive: true });
     document.addEventListener('touchcancel', finishSwipe, { passive: true });
+  }
+
+  /* ===================================================================
+   * 10-6. 국세청 홈택스 전자세금계산서 일괄발급 엑셀(.xls) 생성
+   * =================================================================== */
+  const HOMETAX_TEMPLATE_HEADERS = [
+    '전자(세금)계산서 종류\n(01:일반, 02:영세율)',
+    '작성일자',
+    '공급자 등록번호\n("-" 없이 입력)',
+    '공급자\n 종사업장번호',
+    '공급자 상호',
+    '공급자 성명',
+    '공급자 사업장주소',
+    '공급자 업태',
+    '공급자 종목',
+    '공급자 이메일',
+    '공급받는자 등록번호\n("-" 없이 입력)',
+    '공급받는자 \n종사업장번호',
+    '공급받는자 상호 ',
+    '공급받는자 성명',
+    '공급받는자 사업장주소',
+    '공급받는자 업태',
+    '공급받는자 종목',
+    '공급받는자 이메일1',
+    '공급받는자 이메일2',
+    '공급가액\n합계',
+    '세액\n합계',
+    '비고',
+    '일자1\n(2자리, 작성년월 제외)', '품목1', '규격1', '수량1', '단가1', '공급가액1', '세액1', '품목비고1',
+    '일자2\n(2자리, 작성년월 제외)', '품목2', '규격2', '수량2', '단가2', '공급가액2', '세액2', '품목비고2',
+    '일자3\n(2자리, 작성년월 제외)', '품목3', '규격3', '수량3', '단가3', '공급가액3', '세액3', '품목비고3',
+    '일자4\n(2자리, 작성년월 제외)', '품목4', '규격4', '수량4', '단가4', '공급가액4', '세액4', '품목비고4',
+    '현금', '수표', '어음', '외상미수금',
+    '영수(01),\n청구(02)'
+  ];
+
+  function digitsOnly(str) {
+    return String(str || '').replace(/[^0-9]/g, '');
+  }
+
+  function getDefaultHometaxIssueDate(year, month, closingFilter) {
+    if (closingFilter === '25') {
+      return toLocalISO(new Date(year, month, 25));
+    }
+    if (closingFilter === 'eom') {
+      return toLocalISO(new Date(year, month + 1, 0));
+    }
+    return todayISO();
+  }
+
+  function aggregateClientItemsForHometax(records) {
+    const map = new Map();
+    records.forEach(r => {
+      if (r.isPrepaidDeposit) {
+        const ppItems = Array.isArray(r.prepaidItems) ? r.prepaidItems.filter(it => num(it.qty) > 0) : [];
+        if (ppItems.length > 0) {
+          ppItems.forEach(it => {
+            const dispName = getItemStatementName(it.name);
+            const unitPrice = num(it.price);
+            const q = num(it.qty);
+            const key = `${dispName}__${unitPrice}`;
+            if (!map.has(key)) map.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+            const g = map.get(key);
+            g.qty += q;
+            g.total += q * unitPrice;
+          });
+        } else if (num(r.totalAmount) > 0) {
+          const dispName = r.prepaidLabel || '생수 대금';
+          const unitPrice = num(r.totalAmount);
+          const key = `${dispName}__${unitPrice}`;
+          if (!map.has(key)) map.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+          const g = map.get(key);
+          g.qty += 1;
+          g.total += unitPrice;
+        }
+        return;
+      }
+
+      // 선결제 전액 차감(totalAmount === 0) 납품은 이중 발급 방지를 위해 합계에서 제외
+      if (num(r.prepaidUsed) > 0 && num(r.totalAmount) <= 0) return;
+
+      if (num(r.qty189) > 0) {
+        const dispName = getItemStatementName('18.9L');
+        const unitPrice = num(r.price189);
+        const key = `${dispName}__${unitPrice}`;
+        if (!map.has(key)) map.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+        const g = map.get(key);
+        g.qty += num(r.qty189);
+        g.total += num(r.qty189) * unitPrice;
+      }
+      (r.extraItems || []).forEach(ex => {
+        if (num(ex.qty) > 0) {
+          const dispName = getItemStatementName(ex.name);
+          const unitPrice = num(ex.price);
+          const key = `${dispName}__${unitPrice}`;
+          if (!map.has(key)) map.set(key, { name: dispName, qty: 0, unitPrice, total: 0 });
+          const g = map.get(key);
+          g.qty += num(ex.qty);
+          g.total += num(ex.qty) * unitPrice;
+        }
+      });
+    });
+
+    let rows = Array.from(map.values())
+      .filter(g => g.total > 0)
+      .map(g => {
+        const supply = Math.round(g.total / 1.1);
+        const vat = g.total - supply;
+        const supplyUnit = g.qty > 0 ? Math.round(supply / g.qty) : supply;
+        return { name: g.name, qty: g.qty, supplyUnit, supply, vat, total: g.total };
+      });
+
+    // 홈택스 일괄발급은 1건당 최대 4개 품목 제한 -> 4개 초과 시 4번째 항목에 합산
+    if (rows.length > 4) {
+      const head = rows.slice(0, 3);
+      const rest = rows.slice(3);
+      const restTotal = rest.reduce((a, x) => a + x.total, 0);
+      const restSupply = rest.reduce((a, x) => a + x.supply, 0);
+      const restVat = restTotal - restSupply;
+      head.push({
+        name: `${rest[0].name} 외 ${rest.length - 1}건`,
+        qty: 1,
+        supplyUnit: restSupply,
+        supply: restSupply,
+        vat: restVat,
+        total: restTotal
+      });
+      rows = head;
+    }
+
+    return rows;
+  }
+
+  function openQuickClientTaxModal(clientId, onSaved) {
+    const client = state.clients.find(c => c.id === clientId);
+    if (!client) return;
+    const ti = (client.taxInfo && typeof client.taxInfo === 'object') ? client.taxInfo : {};
+
+    openCustomModal(`
+      <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-base font-bold text-[#191F28]">${escapeHtml(client.name)} 사업자 정보</div>
+            <div class="text-xs text-[#6B7684] mt-0.5">홈택스 세금계산서 발급용 정보를 저장합니다.</div>
+          </div>
+          <button type="button" id="qtCloseBtn" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">사업자등록번호 *</label>
+            <input type="text" id="qtBizNo" value="${escapeHtml(ti.bizNo || '')}" placeholder="000-00-00000" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-bold tabular-nums" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">종사업장번호 (선택)</label>
+            <input type="text" id="qtSubBizNo" maxlength="4" value="${escapeHtml(ti.subBizNo || '')}" placeholder="4자리" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-bold tabular-nums" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">사업자 상호</label>
+            <input type="text" id="qtCorpName" value="${escapeHtml(ti.corpName || getClientStatementName(client))}" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">대표자 성명</label>
+            <input type="text" id="qtCeo" value="${escapeHtml(ti.ceo || '')}" placeholder="예: 홍길동" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-bold" />
+          </div>
+        </div>
+        <div>
+          <label class="text-[11px] font-bold text-[#6B7684] block mb-1">사업장 주소</label>
+          <input type="text" id="qtAddr" value="${escapeHtml(ti.addr || client.addr || '')}" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-semibold" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">업태</label>
+            <input type="text" id="qtBizType" value="${escapeHtml(ti.bizType || '')}" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">종목</label>
+            <input type="text" id="qtBizItem" value="${escapeHtml(ti.bizItem || '')}" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-semibold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">이메일 1</label>
+            <input type="email" id="qtEmail1" value="${escapeHtml(ti.email1 || '')}" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-[#6B7684] block mb-1">이메일 2 (선택)</label>
+            <input type="email" id="qtEmail2" value="${escapeHtml(ti.email2 || '')}" class="w-full px-2.5 py-2 bg-[#F8F9FA] border border-[#D1D6DB] rounded-[6px] text-xs font-semibold" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" id="qtCancelBtn" class="py-2.5 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-xs">돌아가기</button>
+          <button type="button" id="qtSaveBtn" class="py-2.5 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs">저장 후 돌아가기</button>
+        </div>
+      </div>
+    `);
+
+    const back = () => { if (typeof onSaved === 'function') onSaved(); else closeCustomModal(); };
+    document.getElementById('qtCloseBtn').onclick = back;
+    document.getElementById('qtCancelBtn').onclick = back;
+    document.getElementById('qtSaveBtn').onclick = () => {
+      client.taxInfo = {
+        bizNo: (document.getElementById('qtBizNo')?.value || '').trim(),
+        subBizNo: (document.getElementById('qtSubBizNo')?.value || '').trim(),
+        corpName: (document.getElementById('qtCorpName')?.value || '').trim(),
+        ceo: (document.getElementById('qtCeo')?.value || '').trim(),
+        addr: (document.getElementById('qtAddr')?.value || '').trim(),
+        bizType: (document.getElementById('qtBizType')?.value || '').trim(),
+        bizItem: (document.getElementById('qtBizItem')?.value || '').trim(),
+        email1: (document.getElementById('qtEmail1')?.value || '').trim(),
+        email2: (document.getElementById('qtEmail2')?.value || '').trim()
+      };
+      persistClients();
+      showToast(`${client.name} 사업자 정보가 저장되었습니다.`);
+      back();
+    };
+  }
+
+  function openHometaxBatchModal(opts = {}) {
+    let year = opts.year !== undefined ? opts.year : state.ledgerYear;
+    let month = opts.month !== undefined ? opts.month : state.ledgerMonth;
+    let closingFilter = opts.closingFilter || (['25', 'eom', 'other'].includes(state.ledgerClosingFilter) ? state.ledgerClosingFilter : '25');
+    let issueDate = opts.issueDate || getDefaultHometaxIssueDate(year, month, closingFilter);
+    let receiptType = opts.receiptType || '02'; // '02' 청구, '01' 영수
+    let selectedMap = opts.selectedMap || null;
+
+    function buildCandidates() {
+      const list = [];
+      state.clients.forEach(client => {
+        const cd = client.closingDay || 'none';
+        if (closingFilter === '25' && cd !== '25') return;
+        if (closingFilter === 'eom' && cd !== 'eom') return;
+        if (closingFilter === 'other' && (cd === '25' || cd === 'eom')) return;
+
+        const range = getBillingCycleRange(cd, year, month);
+        const recs = state.deliveryRecords.filter(r =>
+          r.clientId === client.id && r.date >= range.start && r.date <= range.end
+        );
+        if (recs.length === 0) return;
+
+        const itemRows = aggregateClientItemsForHometax(recs);
+        if (itemRows.length === 0) return;
+
+        const supplyTotal = itemRows.reduce((a, x) => a + x.supply, 0);
+        const vatTotal = itemRows.reduce((a, x) => a + x.vat, 0);
+        const grandTotal = supplyTotal + vatTotal;
+        if (grandTotal <= 0) return;
+
+        const ti = (client.taxInfo && typeof client.taxInfo === 'object') ? client.taxInfo : {};
+        const bizDigits = digitsOnly(ti.bizNo);
+        const hasBizNo = bizDigits.length === 10 || bizDigits.length === 13;
+
+        list.push({
+          client,
+          range,
+          itemRows,
+          supplyTotal,
+          vatTotal,
+          grandTotal,
+          taxInfo: ti,
+          hasBizNo
+        });
+      });
+
+      return list.sort((a, b) => a.client.name.localeCompare(b.client.name, 'ko'));
+    }
+
+    function renderModal() {
+      const candidates = buildCandidates();
+      if (!selectedMap) {
+        selectedMap = {};
+        candidates.forEach(c => { selectedMap[c.client.id] = c.hasBizNo; });
+      } else {
+        candidates.forEach(c => {
+          if (selectedMap[c.client.id] === undefined) selectedMap[c.client.id] = c.hasBizNo;
+          if (!c.hasBizNo) selectedMap[c.client.id] = false;
+        });
+      }
+
+      const sup = getSupplierInfo();
+      const supBizDigits = digitsOnly(sup.bizNo);
+      const supReady = supBizDigits.length === 10 && !!(sup.name || getCompanyName()) && !!sup.ceo;
+
+      const selectedList = candidates.filter(c => selectedMap[c.client.id] && c.hasBizNo);
+      const sumSupply = selectedList.reduce((a, x) => a + x.supplyTotal, 0);
+      const sumVat = selectedList.reduce((a, x) => a + x.vatTotal, 0);
+      const sumGrand = sumSupply + sumVat;
+
+      openCustomModal(`
+        <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3 max-h-[92vh] overflow-y-auto">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-base font-bold text-[#191F28]">홈택스 일괄발급 엑셀 생성</div>
+              <div class="text-xs text-[#6B7684] mt-0.5">마감 거래처를 선택해 국세청 업로드용 .xls 파일을 만듭니다.</div>
+            </div>
+            <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+          </div>
+
+          ${!supReady ? `
+            <div class="bg-[#FEF2F2] border border-[#FECACA] rounded-[8px] p-2.5 flex items-center justify-between gap-2">
+              <div class="text-[11px] text-[#B91C1C] font-semibold">공급자 사업자번호(10자리)·대표자 정보가 필요합니다.</div>
+              <button type="button" id="htOpenSupplierBtn" class="px-2.5 py-1 rounded-[6px] bg-[#DC2626] text-white text-[11px] font-bold shrink-0">입력</button>
+            </div>
+          ` : ''}
+
+          <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" id="htPrevMonth" class="w-8 h-8 rounded-[6px] bg-white border border-[#E5E8EB] text-[#333D4B] font-bold text-xs">◀</button>
+              <div class="text-sm font-bold text-[#191F28] tabular-nums">${year}년 ${month + 1}월 마감 기준</div>
+              <button type="button" id="htNextMonth" class="w-8 h-8 rounded-[6px] bg-white border border-[#E5E8EB] text-[#333D4B] font-bold text-xs">▶</button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1">
+              ${[
+                { k: '25', l: '25일마감' },
+                { k: 'eom', l: '말일마감' },
+                { k: 'other', l: '기타마감' },
+                { k: 'all', l: '전체' }
+              ].map(f => `
+                <button type="button" data-ht-filter="${f.k}" class="py-1.5 rounded-[6px] text-xs font-bold transition ${
+                  closingFilter === f.k ? 'bg-[#191F28] text-white' : 'bg-white border border-[#E5E8EB] text-[#6B7684]'
+                }">${f.l}</button>
+              `).join('')}
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-[#E5E8EB]">
+              <div>
+                <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">작성일자 (발급일)</label>
+                <input id="htIssueDate" type="date" value="${issueDate}" class="w-full border border-[#D1D6DB] bg-white rounded-[6px] px-2 py-1.5 text-xs font-bold tabular-nums" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-[#6B7684] block mb-1">영수 / 청구 구분</label>
+                <select id="htReceiptType" class="w-full border border-[#D1D6DB] bg-white rounded-[6px] px-2 py-1.5 text-xs font-bold">
+                  <option value="02" ${receiptType === '02' ? 'selected' : ''}>청구 (02)</option>
+                  <option value="01" ${receiptType === '01' ? 'selected' : ''}>영수 (01)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-xs font-bold text-[#191F28] tabular-nums">대상 거래처 (${selectedList.length} / ${candidates.length}곳 선택)</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="htSelectAll" class="px-2 py-0.5 rounded bg-[#F2F4F6] text-[11px] font-bold text-[#333D4B]">전체선택</button>
+                <button type="button" id="htClearAll" class="px-2 py-0.5 rounded bg-[#F2F4F6] text-[11px] font-bold text-[#6B7684]">전체해제</button>
+              </div>
+            </div>
+
+            ${candidates.length === 0 ? `
+              <div class="bg-[#F8F9FA] border border-dashed border-[#D1D6DB] rounded-[8px] py-8 text-center text-xs text-[#8B95A1]">
+                선택한 마감 조건에 해당하는 매출 내역이 없습니다.
+              </div>
+            ` : `
+              <div class="border border-[#E5E8EB] rounded-[8px] divide-y divide-[#F2F4F6] max-h-64 overflow-y-auto bg-white">
+                ${candidates.map(c => {
+                  const checked = !!(selectedMap[c.client.id] && c.hasBizNo);
+                  const itemPreview = c.itemRows.map(x => `${x.name} ${x.qty}`).join(', ');
+                  return `
+                    <div class="p-2.5 flex items-center justify-between gap-2 ${checked ? 'bg-[#EFF6FF]/40' : ''}">
+                      <label class="flex items-start gap-2 min-w-0 flex-1 ${c.hasBizNo ? 'cursor-pointer' : 'opacity-70'}">
+                        <input type="checkbox" data-ht-check="${c.client.id}" ${checked ? 'checked' : ''} ${c.hasBizNo ? '' : 'disabled'} class="mt-0.5 w-4 h-4 accent-[#2563EB] shrink-0" />
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-bold text-[#191F28] truncate">${escapeHtml(c.taxInfo.corpName || getClientStatementName(c.client))}</span>
+                            ${c.hasBizNo
+                              ? `<span class="text-[10px] text-[#6B7684] tabular-nums">${escapeHtml(c.taxInfo.bizNo)}</span>`
+                              : `<span class="px-1.5 py-0.5 rounded bg-[#FEF2F2] text-[#DC2626] text-[10px] font-bold">사업자번호 미입력</span>`}
+                          </div>
+                          <div class="text-[10px] text-[#8B95A1] truncate mt-0.5">${escapeHtml(itemPreview)}</div>
+                        </div>
+                      </label>
+                      <div class="text-right shrink-0 flex flex-col items-end gap-1">
+                        <span class="text-xs font-bold text-[#191F28] tabular-nums">${money(c.grandTotal)}</span>
+                        <button type="button" data-ht-edit-tax="${c.client.id}" class="px-1.5 py-0.5 rounded bg-[#F2F4F6] hover:bg-[#E5E8EB] text-[10px] font-bold text-[#4E5968]">${c.hasBizNo ? '사업자' : '입력'}</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[10px] px-3.5 py-2.5 flex items-center justify-between text-xs tabular-nums">
+            <div class="text-[#6B7684]">
+              공급가 <strong class="text-[#191F28]">${money(sumSupply)}</strong> · 세액 <strong class="text-[#191F28]">${money(sumVat)}</strong>
+            </div>
+            <div class="text-sm font-bold text-[#2563EB]">${money(sumGrand)}</div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="closeCustomModal()" class="py-3 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-sm">닫기</button>
+            <button type="button" id="htDownloadBtn" ${selectedList.length === 0 ? 'disabled' : ''} class="col-span-2 py-3 rounded-[8px] font-bold text-sm transition ${
+              selectedList.length > 0 ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#9CA3AF] cursor-not-allowed'
+            }">
+              엑셀 다운로드 (${selectedList.length}건)
+            </button>
+          </div>
+        </div>
+      `);
+
+      const openSupBtn = document.getElementById('htOpenSupplierBtn');
+      if (openSupBtn) {
+        openSupBtn.onclick = () => {
+          closeCustomModal();
+          openChangeCompanyNameModal();
+        };
+      }
+
+      document.getElementById('htPrevMonth').onclick = () => {
+        if (month === 0) { year--; month = 11; } else month--;
+        issueDate = getDefaultHometaxIssueDate(year, month, closingFilter);
+        selectedMap = null;
+        renderModal();
+      };
+      document.getElementById('htNextMonth').onclick = () => {
+        if (month === 11) { year++; month = 0; } else month++;
+        issueDate = getDefaultHometaxIssueDate(year, month, closingFilter);
+        selectedMap = null;
+        renderModal();
+      };
+
+      document.querySelectorAll('[data-ht-filter]').forEach(btn => {
+        btn.onclick = () => {
+          closingFilter = btn.dataset.htFilter;
+          issueDate = getDefaultHometaxIssueDate(year, month, closingFilter);
+          selectedMap = null;
+          renderModal();
+        };
+      });
+
+      document.getElementById('htIssueDate').onchange = (ev) => {
+        issueDate = ev.target.value || todayISO();
+      };
+      document.getElementById('htReceiptType').onchange = (ev) => {
+        receiptType = ev.target.value || '02';
+      };
+
+      document.getElementById('htSelectAll').onclick = () => {
+        candidates.forEach(c => { selectedMap[c.client.id] = c.hasBizNo; });
+        renderModal();
+      };
+      document.getElementById('htClearAll').onclick = () => {
+        candidates.forEach(c => { selectedMap[c.client.id] = false; });
+        renderModal();
+      };
+
+      document.querySelectorAll('[data-ht-check]').forEach(chk => {
+        chk.onchange = () => {
+          const cid = Number(chk.dataset.htCheck);
+          selectedMap[cid] = chk.checked;
+          renderModal();
+        };
+      });
+
+      document.querySelectorAll('[data-ht-edit-tax]').forEach(btn => {
+        btn.onclick = () => {
+          const cid = Number(btn.dataset.htEditTax);
+          openQuickClientTaxModal(cid, () => {
+            openHometaxBatchModal({ year, month, closingFilter, issueDate, receiptType, selectedMap });
+          });
+        };
+      });
+
+      document.getElementById('htDownloadBtn').onclick = () => {
+        if (selectedList.length === 0) return;
+        if (selectedList.length > 100) {
+          showToast('홈택스 일괄발급은 1회 최대 100건까지 가능합니다. 100건 이하로 선택해 주세요.');
+          return;
+        }
+        generateHometaxBatchExcel({ selectedList, issueDate, receiptType, year, month, closingFilter });
+      };
+    }
+
+    renderModal();
+  }
+
+  function generateHometaxBatchExcel({ selectedList, issueDate, receiptType, year, month, closingFilter }) {
+    if (typeof XLSX === 'undefined') {
+      showToast('엑셀 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      return;
+    }
+
+    const sup = getSupplierInfo();
+    const supBizDigits = digitsOnly(sup.bizNo);
+    const supName = (sup.name || getCompanyName() || '').trim();
+    const supCeo = (sup.ceo || '').trim();
+    if (supBizDigits.length !== 10 || !supName || !supCeo) {
+      showToast('먼저 [설정 → 상호·공급자 정보]에서 공급자 사업자번호(10자리)와 대표자명을 입력해 주세요.');
+      return;
+    }
+
+    const cleanDate = digitsOnly(issueDate || todayISO());
+    if (cleanDate.length !== 8) {
+      showToast('작성일자 형식이 올바르지 않습니다.');
+      return;
+    }
+    const dayTwo = cleanDate.slice(6, 8);
+
+    // 국세청 공식 양식 1~6행
+    const aoa = [
+      ['엑셀 업로드 양식(전자세금계산서-일반(영세율)) - 100건 이하'],
+      ['○ 필수항목(주황색)은 반드시 입력하셔야 합니다.\n     > 아래 \'항목설명\' 및 \'올바른 예시\' 시트를 참고하여 작성하시기 바랍니다.'],
+      ['○ 임의로 양식을 변경[행 또는 열 추가 삭제 등]하는 경우 발급시 오류가 발생할 수 있으므로, 정해진 양식으로 작성하시기 바랍니다'],
+      ['     > 거래한 재화 또는 용역에 맞는 전자(세금)계산서 종류코드(01, 02)를 정확히 입력하셔야 합니다.\n     > 품목은 1건 이상 입력해야 합니다.'],
+      ['○ 7행부터 실제 세금계산서 데이터를 입력합니다.'],
+      HOMETAX_TEMPLATE_HEADERS
+    ];
+
+    selectedList.forEach(entry => {
+      const ti = entry.taxInfo || {};
+      const buyBizDigits = digitsOnly(ti.bizNo);
+      const buyName = (ti.corpName || getClientStatementName(entry.client) || '').trim();
+      const buyCeo = (ti.ceo || '').trim();
+      const buyAddr = (ti.addr || entry.client.addr || '').trim();
+
+      const row = new Array(59).fill('');
+      row[0] = '01';
+      row[1] = cleanDate;
+      row[2] = supBizDigits;
+      row[3] = digitsOnly(sup.subBizNo || '').slice(0, 4);
+      row[4] = supName;
+      row[5] = supCeo;
+      row[6] = (sup.addr || '').trim();
+      row[7] = (sup.bizType || '').trim();
+      row[8] = (sup.bizItem || '').trim();
+      row[9] = (sup.email || '').trim();
+
+      row[10] = buyBizDigits;
+      row[11] = digitsOnly(ti.subBizNo || '').slice(0, 4);
+      row[12] = buyName;
+      row[13] = buyCeo;
+      row[14] = buyAddr;
+      row[15] = (ti.bizType || '').trim();
+      row[16] = (ti.bizItem || '').trim();
+      row[17] = (ti.email1 || '').trim();
+      row[18] = (ti.email2 || '').trim();
+
+      row[19] = entry.supplyTotal;
+      row[20] = entry.vatTotal;
+      row[21] = '';
+
+      // 품목 1~4 (W=22, AE=30, AM=38, AU=46)
+      entry.itemRows.slice(0, 4).forEach((it, idx) => {
+        const base = 22 + idx * 8;
+        row[base] = dayTwo;         // 일자 (발급일 2자리)
+        row[base + 1] = it.name;    // 품목
+        row[base + 2] = '';         // 규격
+        row[base + 3] = it.qty;     // 수량
+        row[base + 4] = it.supplyUnit; // 단가 (공급단가)
+        row[base + 5] = it.supply;  // 공급가액
+        row[base + 6] = it.vat;     // 세액
+        row[base + 7] = '';         // 품목비고
+      });
+
+      row[58] = receiptType === '01' ? '01' : '02';
+      aoa.push(row);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+    // 앞자리 0 보존이 필요한 문자열 셀 타입 강제 지정
+    const strCols = [0, 1, 2, 3, 10, 11, 22, 30, 38, 46, 58];
+    for (let r = 6; r < aoa.length; r++) {
+      strCols.forEach(c => {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (ws[addr] && ws[addr].v !== '') {
+          ws[addr].t = 's';
+          ws[addr].v = String(ws[addr].v);
+        }
+      });
+    }
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '엑셀업로드양식');
+
+    const filterLabel = closingFilter === '25' ? '25일마감' : (closingFilter === 'eom' ? '말일마감' : (closingFilter === 'other' ? '기타마감' : '전체'));
+    const ym = `${year}${String(month + 1).padStart(2, '0')}`;
+    const filename = `홈택스_세금계산서_${ym}_${filterLabel}.xls`;
+
+    try {
+      XLSX.writeFile(wb, filename, { bookType: 'biff8' });
+      showToast(`홈택스 일괄발급 엑셀(${selectedList.length}건)이 다운로드되었습니다.`);
+    } catch (err) {
+      console.error('Hometax Excel export error:', err);
+      XLSX.writeFile(wb, filename.replace(/\.xls$/, '.xlsx'), { bookType: 'xlsx' });
+      showToast(`홈택스 일괄발급 엑셀(${selectedList.length}건)이 다운로드되었습니다.`);
+    }
   }
 
   /* ===================================================================
