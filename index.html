@@ -3600,11 +3600,77 @@
     return parts.join(', ');
   }
 
+  function getTaskPrepAlertInfo(task) {
+    const extraList = [];
+    if (task && task.plannedItems && Array.isArray(task.plannedItems.extraItems)) {
+      task.plannedItems.extraItems.forEach(ex => {
+        if (ex && ex.name && num(ex.qty) > 0) {
+          extraList.push({ name: ex.name, qty: num(ex.qty) });
+        }
+      });
+    }
+    const extraText = extraList.map(ex => `${ex.name} ${ex.qty}`).join(', ');
+    const noteText = (task && task.note ? String(task.note) : '').trim();
+    const parts = [];
+    if (extraText) parts.push(extraText);
+    if (noteText) parts.push(`메모: ${noteText}`);
+    return {
+      extraList,
+      extraText,
+      noteText,
+      summary: parts.join(' · '),
+      hasAlert: extraList.length > 0 || !!noteText
+    };
+  }
+
+  function toggleDeliveryPrepBanner() {
+    const body = document.getElementById('deliveryPrepBannerBody');
+    const arrow = document.getElementById('deliveryPrepBannerArrow');
+    if (!body) return;
+    const isHidden = body.classList.toggle('hidden');
+    if (arrow) arrow.textContent = isHidden ? '보기 ▾' : '접기 ▴';
+  }
+
+  function jumpToDeliveryTaskCard(taskKey) {
+    const cards = document.querySelectorAll('#deliveryPendingListWrap [data-task-key]');
+    let target = null;
+    cards.forEach(el => {
+      if (el.dataset.taskKey === taskKey) target = el;
+    });
+    if (!target) return;
+    const details = target.querySelector('.d-item-details');
+    if (details) {
+      details.classList.remove('hidden');
+      details.classList.add('block');
+    }
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.add('ring-2', 'ring-[#D97706]');
+    setTimeout(() => target.classList.remove('ring-2', 'ring-[#D97706]'), 1600);
+  }
+
   function renderDeliveryTab() {
     const dateStr = state.deliveryDate;
     const isToday = dateStr === todayISO();
     const { pending, done } = getDeliveryTasksForDate(dateStr);
     const totalDoneAmt = done.reduce((acc, r) => acc + num(r.totalAmount), 0);
+    const prepTasks = pending
+      .map((t, idx) => ({ task: t, idx, prep: getTaskPrepAlertInfo(t) }))
+      .filter(x => x.prep.hasAlert);
+    const prepTotalsMap = new Map();
+    let prepNoteCount = 0;
+    prepTasks.forEach(({ prep }) => {
+      prep.extraList.forEach(ex => {
+        prepTotalsMap.set(ex.name, (prepTotalsMap.get(ex.name) || 0) + ex.qty);
+      });
+      if (prep.noteText) prepNoteCount++;
+    });
+    const prepTotalsParts = Array.from(prepTotalsMap.entries()).map(([name, qty]) => `${name} ${qty}`);
+    if (prepTotalsParts.length === 0 && prepNoteCount > 0) {
+      prepTotalsParts.push(`예약 메모 ${prepNoteCount}건`);
+    } else if (prepNoteCount > 0) {
+      prepTotalsParts.push(`메모 ${prepNoteCount}건`);
+    }
+    const prepBannerSummary = prepTotalsParts.join(', ');
 
     setHeader({
       title: '스마트 배송',
@@ -3691,6 +3757,32 @@
           ` : ''}
         </div>
 
+        ${prepTasks.length > 0 && state.deliveryFilter !== 'done' && !state.deliveryReorderMode ? `
+          <div class="bg-[#FFFBEB] border border-[#FDE68A] rounded-[12px] overflow-hidden">
+            <button type="button" onclick="toggleDeliveryPrepBanner()" class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left">
+              <div class="flex items-center gap-2 min-w-0 flex-1">
+                <span class="px-2 py-0.5 rounded-[6px] bg-[#D97706] text-white text-[11px] font-bold shrink-0 tabular-nums">추가 준비 ${prepTasks.length}건</span>
+                <span class="text-xs font-bold text-[#92400E] truncate">${escapeHtml(prepBannerSummary)}</span>
+              </div>
+              <span id="deliveryPrepBannerArrow" class="text-[11px] font-bold text-[#B45309] shrink-0">보기 ▾</span>
+            </button>
+            <div id="deliveryPrepBannerBody" class="hidden border-t border-[#FDE68A] bg-white/80 divide-y divide-[#FEF3C7]">
+              ${prepTasks.map(({ task, idx, prep }) => `
+                <button type="button" onclick="jumpToDeliveryTaskCard('${escapeJsAttr(task.taskKey)}')" class="w-full px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#FFFBEB] transition">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <span class="w-5 h-5 rounded-full bg-[#D97706] text-white text-[10px] font-bold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-xs font-bold text-[#191F28] truncate">${escapeHtml(task.client.name)}</div>
+                      <div class="text-[11px] font-semibold text-[#92400E] truncate">${escapeHtml(prep.summary)}</div>
+                    </div>
+                  </div>
+                  <span class="text-[11px] font-bold text-[#B45309] shrink-0">이동 →</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
         ${(state.deliveryFilter === 'all' || state.deliveryFilter === 'pending') ? `
           <div id="deliveryPendingListWrap" class="space-y-2.5">
             ${pending.length > 0 ? pending.map((t, idx) => renderPendingDeliveryCard(t, idx, pending.length)).join('') : `
@@ -3730,9 +3822,12 @@
       : (isPostpone
         ? 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
         : (isManual ? 'bg-[#F2F4F6] text-[#333D4B] border-[#E5E8EB]' : 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'));
-    const borderAccent = isOneTime
-      ? 'border-l-[#0F766E]'
-      : (isPostpone ? 'border-l-[#B45309]' : (isManual ? 'border-l-[#4E5968]' : 'border-l-[#2563EB]'));
+    const prep = getTaskPrepAlertInfo(task);
+    const borderAccent = prep.hasAlert
+      ? 'border-l-[#D97706]'
+      : (isOneTime
+        ? 'border-l-[#0F766E]'
+        : (isPostpone ? 'border-l-[#B45309]' : (isManual ? 'border-l-[#4E5968]' : 'border-l-[#2563EB]')));
     const searchQuery = escapeJsAttr(c.addr || c.name || '');
     const safeClientName = escapeJsAttr(c.name || '');
     const plannedText = formatPlannedItemsSummary(task.plannedItems);
@@ -3762,16 +3857,23 @@
     }
 
     return `
-      <div onclick="toggleDeliveryCardDetails(event, this)" class="select-none cursor-pointer bg-white rounded-[12px] border border-[#E5E8EB] border-l-4 ${borderAccent} p-3.5 space-y-2.5 transition">
+      <div data-task-key="${escapeHtml(task.taskKey)}" onclick="toggleDeliveryCardDetails(event, this)" class="select-none cursor-pointer bg-white rounded-[12px] border border-[#E5E8EB] border-l-4 ${borderAccent} p-3.5 space-y-2.5 transition">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="w-6 h-6 rounded-full bg-[#191F28] hover:bg-[#2C3540] text-white text-xs font-bold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
+            <span class="w-6 h-6 rounded-full ${prep.hasAlert ? 'bg-[#D97706] hover:bg-[#B45309]' : 'bg-[#191F28] hover:bg-[#2C3540]'} text-white text-xs font-bold inline-flex items-center justify-center shrink-0">${idx + 1}</span>
             <span class="text-base font-bold text-[#191F28] truncate">${escapeHtml(c.name)}</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             ${(c.addr || c.name) ? `<button type="button" onclick="openNaverMap(event, '${searchQuery}')" class="px-2.5 py-1.5 rounded-[6px] bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-bold inline-flex items-center gap-1">지도</button>` : ''}
           </div>
         </div>
+
+        ${prep.hasAlert ? `
+          <div class="rounded-[7px] bg-[#FFFBEB] border border-[#FDE68A] px-2.5 py-1.5 text-xs font-bold text-[#92400E] flex items-center gap-1.5 min-w-0">
+            <span class="shrink-0 px-1.5 py-0.5 rounded bg-[#D97706] text-white text-[10px] font-bold">준비</span>
+            <span class="truncate">${escapeHtml(prep.summary)}</span>
+          </div>
+        ` : ''}
 
         <div class="grid grid-cols-12 gap-1.5">
           <button type="button" onclick="event.stopPropagation(); openCompleteDeliveryModal(${c.id || 'null'}, '${state.deliveryDate}', null, '${task.scheduleId || ''}')" class="col-span-7 py-2.5 rounded-[8px] bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm transition">
