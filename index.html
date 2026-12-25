@@ -699,6 +699,9 @@
       phone: (raw.phone || '').trim(),
       email: (raw.email || '').trim(),
       addr: (raw.addr || '').trim(),
+      bizType: (raw.bizType || '').trim(),
+      bizItem: (raw.bizItem || '').trim(),
+      subBizNo: (raw.subBizNo || '').trim(),
       bankName: (raw.bankName || '').trim(),
       accountNo: (raw.accountNo || '').trim(),
       accountHolder: (raw.accountHolder || '').trim()
@@ -9448,6 +9451,9 @@
         phone: String(data.supplierInfo.phone || '').trim(),
         email: String(data.supplierInfo.email || '').trim(),
         addr: String(data.supplierInfo.addr || '').trim(),
+        bizType: String(data.supplierInfo.bizType || '').trim(),
+        bizItem: String(data.supplierInfo.bizItem || '').trim(),
+        subBizNo: String(data.supplierInfo.subBizNo || '').trim(),
         bankName: String(data.supplierInfo.bankName || '').trim(),
         accountNo: String(data.supplierInfo.accountNo || '').trim(),
         accountHolder: String(data.supplierInfo.accountHolder || '').trim()
