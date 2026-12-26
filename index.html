@@ -666,7 +666,7 @@
     editingInboundRecord: null,
 
     companyName: (localStorage.getItem(KEYS.companyName) || '').trim() || DEFAULT_COMPANY_NAME,
-    supplierInfo: loadJSON(KEYS.supplierInfo, { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '', bankName: '', accountNo: '', accountHolder: '' }),
+    supplierInfo: loadJSON(KEYS.supplierInfo, { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '', bizType: '', bizItem: '', subBizNo: '', bankName: '', accountNo: '', accountHolder: '' }),
     soundEnabled: loadJSON(KEYS.soundEnabled, true),
 
     clients: loadJSON(KEYS.clients, []),
@@ -9694,7 +9694,7 @@
       onConfirm: () => {
         Object.values(KEYS).forEach(k => localStorage.removeItem(k));
         state.companyName = DEFAULT_COMPANY_NAME;
-        state.supplierInfo = { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '', bankName: '', accountNo: '', accountHolder: '' };
+        state.supplierInfo = { name: '', bizNo: '', ceo: '', phone: '', email: '', addr: '', bizType: '', bizItem: '', subBizNo: '', bankName: '', accountNo: '', accountHolder: '' };
         applyCompanyBranding();
         state.clients = [];
         state.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
@@ -10045,6 +10045,9 @@
             phone: String(meta.supplierInfo.phone || '').trim(),
             email: String(meta.supplierInfo.email || '').trim(),
             addr: String(meta.supplierInfo.addr || '').trim(),
+            bizType: String(meta.supplierInfo.bizType || '').trim(),
+            bizItem: String(meta.supplierInfo.bizItem || '').trim(),
+            subBizNo: String(meta.supplierInfo.subBizNo || '').trim(),
             bankName: String(meta.supplierInfo.bankName || '').trim(),
             accountNo: String(meta.supplierInfo.accountNo || '').trim(),
             accountHolder: String(meta.supplierInfo.accountHolder || '').trim()
