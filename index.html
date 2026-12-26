@@ -5029,7 +5029,8 @@
     } else if (isOneTime || isPet) {
       defaultQty189 = 0;
     } else {
-      defaultQty189 = parseClientNum(client?.qty) || 1;
+      const rawQty = String(client?.qty ?? '').trim();
+      defaultQty189 = rawQty !== '' ? parseClientNum(rawQty) : 1;
     }
 
     const defaultPrice189 = editingRecord ? num(editingRecord.price189) : parseClientNum(client?.price);
@@ -5049,7 +5050,7 @@
     const initialCdCustomExtras = prefilledExtras
       .filter(ex => ex && ex.name && (!cdCatalogNames.has(ex.name) || ex.isCustom))
       .map(ex => ({ name: ex.name, qty: num(ex.qty), price: ex.price !== undefined ? num(ex.price) : 0 }));
-    const hasInitialExtra = prefilledExtras.length > 0 || isPet || (isOneTime && defaultQty189 === 0);
+    const hasInitialExtra = prefilledExtras.length > 0 || isPet || defaultQty189 === 0;
     const clientUnpaidTotal = getClientTotalUnpaid(isOneTime ? null : clientId, cName);
     const prevPrepaidUsed = editingRecord ? num(editingRecord.prepaidUsed) : 0;
     const availPrepaid = (client && !isOneTime) ? (num(client.prepaidBalance) + prevPrepaidUsed) : 0;
