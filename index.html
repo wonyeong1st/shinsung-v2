@@ -3660,9 +3660,8 @@
     const totalDoneAmt = done.reduce((acc, r) => acc + num(r.totalAmount), 0);
     const doneQty189 = done.reduce((acc, r) => acc + Math.max(0, num(r.qty189)), 0);
     const remainQty189 = pending.reduce((acc, t) => {
-      if (t.plannedItems && t.plannedItems.qty189 !== undefined && t.plannedItems.qty189 !== null) {
-        return acc + Math.max(0, num(t.plannedItems.qty189));
-      }
+      const plannedQty = (t.plannedItems && num(t.plannedItems.qty189) > 0) ? num(t.plannedItems.qty189) : 0;
+      if (plannedQty > 0) return acc + plannedQty;
       if (t.isOneTime || isPetOnlyClient(t.client)) return acc;
       return acc + Math.max(0, parseClientNum(t.client?.qty));
     }, 0);
