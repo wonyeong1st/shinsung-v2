@@ -5848,7 +5848,17 @@
             <span class="text-[11px] font-medium text-[#8B95A1] tabular-nums">${s} ~ ${e}</span>
           </div>
           <div class="text-[28px] leading-tight font-bold tracking-tight text-[#191F28] tabular-nums">${money(totalSales)}</div>
-          <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-[#F2F4F6] text-xs">
+          <div class="grid grid-cols-2 gap-3 pt-2 border-t border-[#F2F4F6] text-[11px]">
+            <div class="flex items-center justify-between gap-1 text-[#6B7684] whitespace-nowrap">
+              <span>공급가액</span>
+              <strong class="text-[#191F28] font-semibold tabular-nums">${money(Math.round(totalSales / 1.1))}</strong>
+            </div>
+            <div class="flex items-center justify-between gap-1 text-[#6B7684] whitespace-nowrap">
+              <span>부가세</span>
+              <strong class="text-[#191F28] font-semibold tabular-nums">${money(totalSales - Math.round(totalSales / 1.1))}</strong>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
             <div class="bg-[#F8F9FA] border border-[#E5E8EB] rounded-[8px] p-2.5">
               <div class="text-[#6B7684] text-[11px] font-medium">수금 완료</div>
               <div class="font-bold text-sm text-[#15803D] mt-0.5 tabular-nums">${money(paidSales)}</div>
@@ -6101,12 +6111,12 @@
           <span class="text-[#6B7684] font-semibold">조회된 거래처 (${filtered.length}곳) 마감 합계</span>
           <span class="text-base font-bold text-[#2563EB] tabular-nums">${money(filteredCycleSum)}</span>
         </div>
-        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-[#F2F4F6] text-[11px]">
-          <div class="flex justify-between text-[#6B7684]">
-            <span>공급가액(부가세별도)</span>
+        <div class="grid grid-cols-2 gap-3 pt-2 border-t border-[#F2F4F6] text-[11px]">
+          <div class="flex items-center justify-between gap-1 text-[#6B7684] whitespace-nowrap">
+            <span>공급가액</span>
             <strong class="text-[#191F28] font-semibold tabular-nums">${money(filteredSupplySum)}</strong>
           </div>
-          <div class="flex justify-between text-[#6B7684]">
+          <div class="flex items-center justify-between gap-1 text-[#6B7684] whitespace-nowrap">
             <span>부가세(10%)</span>
             <strong class="text-[#191F28] font-semibold tabular-nums">${money(filteredVatSum)}</strong>
           </div>
