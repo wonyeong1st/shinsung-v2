@@ -647,6 +647,7 @@
     deliveryFilter: 'all',
     deliveryCompactMode: true,
     deliveryReorderMode: false,
+    deliverySummaryMode: (() => { try { return localStorage.getItem('shinsungDeliverySummaryMode') === 'qty' ? 'qty' : 'count'; } catch (e) { return 'count'; } })(),
 
     salesSubTab: 'summary',
     salesQuickPeriod: 'thisMonth',
@@ -3657,6 +3658,16 @@
     const isToday = dateStr === todayISO();
     const { pending, done } = getDeliveryTasksForDate(dateStr);
     const totalDoneAmt = done.reduce((acc, r) => acc + num(r.totalAmount), 0);
+    const doneQty189 = done.reduce((acc, r) => acc + Math.max(0, num(r.qty189)), 0);
+    const remainQty189 = pending.reduce((acc, t) => {
+      if (t.plannedItems && t.plannedItems.qty189 !== undefined && t.plannedItems.qty189 !== null) {
+        return acc + Math.max(0, num(t.plannedItems.qty189));
+      }
+      if (t.isOneTime || isPetOnlyClient(t.client)) return acc;
+      return acc + Math.max(0, parseClientNum(t.client?.qty));
+    }, 0);
+    const prepQty189 = doneQty189 + remainQty189;
+    const isQtyMode = state.deliverySummaryMode === 'qty';
     const prepTasks = pending
       .map((t, idx) => ({ task: t, idx, prep: getTaskPrepAlertInfo(t) }))
       .filter(x => x.prep.hasAlert);
@@ -3719,12 +3730,22 @@
         <div class="bg-white rounded-[12px] border border-[#E5E8EB] p-3 space-y-2.5">
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="bg-[#FFFBEB] border border-[#FDE68A] rounded-[8px] py-2 px-1">
-              <div class="text-lg font-bold text-[#A16207]">${pending.length}건</div>
-              <div class="text-[11px] font-bold text-[#6B7684]">배송 대기</div>
+              ${isQtyMode ? `
+                <div class="text-lg font-bold text-[#A16207] tabular-nums">${prepQty189}통</div>
+                <div class="text-[11px] font-bold text-[#6B7684] truncate">준비 · 남음 ${remainQty189}</div>
+              ` : `
+                <div class="text-lg font-bold text-[#A16207] tabular-nums">${pending.length}건</div>
+                <div class="text-[11px] font-bold text-[#6B7684]">배송 대기</div>
+              `}
             </div>
             <div class="bg-[#F0FDF4] border border-[#BBF7D0] rounded-[8px] py-2 px-1">
-              <div class="text-lg font-bold text-[#15803D]">${done.length}건</div>
-              <div class="text-[11px] font-bold text-[#6B7684]">배송 완료</div>
+              ${isQtyMode ? `
+                <div class="text-lg font-bold text-[#15803D] tabular-nums">${doneQty189}통</div>
+                <div class="text-[11px] font-bold text-[#6B7684]">완료 수량</div>
+              ` : `
+                <div class="text-lg font-bold text-[#15803D] tabular-nums">${done.length}건</div>
+                <div class="text-[11px] font-bold text-[#6B7684]">배송 완료</div>
+              `}
             </div>
             <div class="bg-[#EFF6FF] border border-[#BFDBFE] rounded-[8px] py-2 px-1">
               <div class="text-sm font-bold text-[#2563EB] truncate pt-1">${money(totalDoneAmt)}</div>
@@ -3740,14 +3761,20 @@
 
           <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-[#F2F4F6]">
             ${pending.length > 1 && state.deliveryFilter !== 'done' ? `
-              <button type="button" onclick="toggleDeliveryReorderMode()" class="px-3 py-1.5 rounded-[6px] text-xs font-bold border transition  ${
+              <button type="button" onclick="toggleDeliveryReorderMode()" class="px-2.5 py-1.5 rounded-[6px] text-[11px] font-bold border transition whitespace-nowrap shrink-0 ${
                 state.deliveryReorderMode
-                  ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#2563EB] '
+                  ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#2563EB]'
                   : 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
-              }">${state.deliveryReorderMode ? '✅ 순서 편집 완료' : '↕ 코스 순서 변경'}</button>
-            ` : `<span class="text-[11px] text-[#8B95A1]">카드 빈 곳 터치 시 상세 펼침</span>`}
+              }">${state.deliveryReorderMode ? '✅ 순서 완료' : '↕ 코스 순서'}</button>
+            ` : `<span class="text-[11px] text-[#8B95A1] truncate min-w-0">카드 터치 시 상세 펼침</span>`}
 
-            <button type="button" onclick="toggleDeliveryCompactMode()" class="px-2.5 py-1.5 rounded-[6px] text-[11px] font-bold border transition shrink-0 ${
+            <button type="button" onclick="toggleDeliverySummaryMode()" class="px-2.5 py-1.5 rounded-[6px] text-[11px] font-bold border transition whitespace-nowrap shrink-0 ${
+              isQtyMode
+                ? 'bg-[#191F28] text-white border-[#191F28]'
+                : 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]'
+            }">${isQtyMode ? '건수 보기' : '수량 보기'}</button>
+
+            <button type="button" onclick="toggleDeliveryCompactMode()" class="px-2.5 py-1.5 rounded-[6px] text-[11px] font-bold border transition whitespace-nowrap shrink-0 ${
               !state.deliveryCompactMode
                 ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#2563EB]'
                 : 'bg-[#F2F4F6] text-[#333D4B] border-[#E5E8EB]'
@@ -4190,6 +4217,12 @@
 
   function toggleDeliveryCompactMode() {
     state.deliveryCompactMode = !state.deliveryCompactMode;
+    renderDeliveryTab();
+  }
+
+  function toggleDeliverySummaryMode() {
+    state.deliverySummaryMode = state.deliverySummaryMode === 'qty' ? 'count' : 'qty';
+    try { localStorage.setItem('shinsungDeliverySummaryMode', state.deliverySummaryMode); } catch (e) {}
     renderDeliveryTab();
   }
 
