@@ -334,7 +334,8 @@
     html[data-theme="gunmetal"] .text-\[\#0F766E\],
     html[data-theme="gunmetal"] .text-\[\#134E4A\] { color: #60A5FA !important; text-shadow: 0 0 12px rgba(96,165,250,0.28); }
     html[data-theme="gunmetal"] .text-\[\#DC2626\],
-    html[data-theme="gunmetal"] .text-\[\#B91C1C\] { color: #F87171 !important; }
+    html[data-theme="gunmetal"] .text-\[\#B91C1C\],
+    html[data-theme="gunmetal"] .text-\[\#991B1B\] { color: #F87171 !important; text-shadow: 0 0 10px rgba(248,113,113,0.28); }
     html[data-theme="gunmetal"] .border-\[\#E5E8EB\] { border-color: #343F50 !important; }
     html[data-theme="gunmetal"] .border-\[\#F2F4F6\] { border-color: #283140 !important; }
     html[data-theme="gunmetal"] .border-\[\#D1D6DB\] { border-color: #445166 !important; }
@@ -387,6 +388,41 @@
       border: 1px solid #F87171 !important;
       color: #FFFFFF !important;
       box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.30), 0 3px 7px rgba(0,0,0,0.52) !important;
+    }
+    /* 다크 건메탈 전용: 명성 출고 빨강 메탈 + 앞 빨간 LED 점 또렷하게 */
+    html[data-theme="gunmetal"] button.io-ms-ship-btn {
+      background: linear-gradient(180deg, #E03131 0%, #B91C1C 52%, #861414 100%) !important;
+      border: 1px solid #F87171 !important;
+      color: #FFFFFF !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.42);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.34), 0 0 14px rgba(220,38,38,0.40), 0 3px 7px rgba(0,0,0,0.52) !important;
+    }
+    html[data-theme="gunmetal"] button.io-ms-ship-btn > span:first-child {
+      background: #FECACA !important;
+      box-shadow: 0 0 7px rgba(254,202,202,0.95), 0 0 0 1px rgba(255,255,255,0.55);
+    }
+    /* 다크 건메탈 전용: 출고 입력 창고 선택(명성/음봉) 불켜짐·꺼짐 명확화 */
+    html[data-theme="gunmetal"] button.ship-wh-btn.opacity-65 {
+      background: linear-gradient(180deg, #181E27 0%, #11151C 100%) !important;
+      border: 1px solid #2D3746 !important;
+      color: #64748B !important;
+      text-shadow: none !important;
+      box-shadow: inset 0 2px 5px rgba(0,0,0,0.65) !important;
+      opacity: 0.85 !important;
+    }
+    html[data-theme="gunmetal"] button.ship-wh-btn[data-wh="명성"]:not(.opacity-65) {
+      background: linear-gradient(180deg, #DC2626 0%, #A61B1B 55%, #781212 100%) !important;
+      border: 1.5px solid #FCA5A5 !important;
+      color: #FFFFFF !important;
+      text-shadow: 0 0 10px rgba(254,202,202,0.85) !important;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.38), 0 0 16px rgba(239,68,68,0.52), 0 2px 6px rgba(0,0,0,0.55) !important;
+    }
+    html[data-theme="gunmetal"] button.ship-wh-btn[data-wh="음봉"]:not(.opacity-65) {
+      background: linear-gradient(180deg, #3B82F6 0%, #1D4ED8 55%, #153896 100%) !important;
+      border: 1.5px solid #93C5FD !important;
+      color: #FFFFFF !important;
+      text-shadow: 0 0 10px rgba(191,219,254,0.85) !important;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.38), 0 0 16px rgba(59,130,246,0.52), 0 2px 6px rgba(0,0,0,0.55) !important;
     }
     html[data-theme="gunmetal"] button.text-white { color: #FFFFFF !important; text-shadow: 0 -1px 1px rgba(0,0,0,0.35) !important; }
     html[data-theme="gunmetal"] button:active:not(:disabled) {
@@ -1334,7 +1370,7 @@
 
         <!-- 핵심 작업 버튼 -->
         <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="openIoScreen('shipping', { warehouse: '명성' })" class="rounded-[8px] bg-[#191F28] hover:bg-[#2C3540] text-white font-semibold py-4 text-sm transition-colors flex items-center justify-center gap-2">
+          <button type="button" onclick="openIoScreen('shipping', { warehouse: '명성' })" class="io-ms-ship-btn rounded-[8px] bg-[#191F28] hover:bg-[#2C3540] text-white font-semibold py-4 text-sm transition-colors flex items-center justify-center gap-2">
             <span class="w-2 h-2 rounded-full bg-[#F87171]"></span><span>명성 출고</span>
           </button>
           <button type="button" onclick="openIoScreen('shipping', { warehouse: '음봉' })" class="rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold py-4 text-sm transition-colors flex items-center justify-center gap-2">
