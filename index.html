@@ -135,103 +135,122 @@
     }
 
     /* ===================================================================
-     * 화면 테마: 실버 메탈 (Braun / B&O) & 다크 건메탈 (McIntosh / High-End Audio)
+     * 화면 테마: 실버 메탈 & 다크 건메탈 (미세 세로결 섀시 + 매끄러운 새틴 카드 + 깊은 3D 물리 버튼)
      * 기본 화이트(data-theme 미지정/'white')에는 전혀 영향을 주지 않음
      * =================================================================== */
 
-    /* --- 1) 실버 메탈 (브러시드 아노다이징 알루미늄) --- */
+    /* --- 1) 실버 메탈 (미세 세로결 알루미늄 섀시 + 매끄러운 새틴 패널 + 깊은 3D 입체감) --- */
     html[data-theme="silver"],
     html[data-theme="silver"] body {
-      background-color: #DCE1E8 !important;
+      background-color: #D7DDE6 !important;
       background-image:
-        repeating-linear-gradient(90deg, rgba(255,255,255,0.11) 0px, rgba(255,255,255,0.11) 1px, rgba(15,23,42,0.018) 1px, rgba(15,23,42,0.018) 2px),
-        linear-gradient(180deg, #E5E9F0 0%, #D2D8E2 100%) !important;
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.12) 0px, rgba(255,255,255,0.12) 1px, rgba(15,23,42,0.018) 1px, rgba(15,23,42,0.018) 2px),
+        linear-gradient(180deg, #E3E8F0 0%, #CFD6E1 100%) !important;
       background-attachment: fixed;
       color: #191F28;
     }
+    /* 상단 헤더 & 하단 5개 메뉴탭: 밝은 새틴 실버 알루미늄 베젤 (아이콘·글씨 고대비 유지) */
     html[data-theme="silver"] header {
-      background: linear-gradient(180deg, #F5F7FA 0%, #E4E8EF 55%, #D8DEE7 100%) !important;
-      border-bottom: 1px solid #B6C0CE !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.96), 0 3px 10px rgba(15,23,42,0.10) !important;
+      background: linear-gradient(180deg, #F7F9FC 0%, #E7ECF3 55%, #DCE2EC 100%) !important;
+      border-bottom: 1px solid #B2BCCB !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.98), 0 3px 10px rgba(15,23,42,0.12) !important;
     }
     html[data-theme="silver"] nav {
-      background: linear-gradient(180deg, #ECEFF4 0%, #DCE1E9 100%) !important;
-      border-top: 1px solid #B6C0CE !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 -3px 12px rgba(15,23,42,0.10) !important;
+      background: linear-gradient(180deg, #F0F3F8 0%, #DFE5EE 100%) !important;
+      border-top: 1px solid #B2BCCB !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 -4px 12px rgba(15,23,42,0.12) !important;
     }
+    /* 카드: 무늬 없는 매끄러운 새틴 아노다이징 알루미늄 + 깊은 3D 베벨 */
     html[data-theme="silver"] .bg-white:not(#tsSheetPaper):not(#qtSheetPaper) {
-      background: linear-gradient(180deg, #F9FAFC 0%, #ECEFF4 100%) !important;
-      border-color: #C2CBD7 !important;
+      background: linear-gradient(160deg, #FAFBFE 0%, #EFF2F7 55%, #E6EBF2 100%) !important;
+      border: 1px solid #B4BFCE !important;
       box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.98),
-        inset 0 -1px 0 rgba(148,163,184,0.22),
-        0 3px 8px rgba(15,23,42,0.09),
-        0 1px 2px rgba(15,23,42,0.06) !important;
+        inset 0 1.5px 0 rgba(255,255,255,0.98),
+        inset 0 -2px 3px rgba(15,23,42,0.10),
+        0 5px 12px rgba(15,23,42,0.14),
+        0 1.5px 3px rgba(15,23,42,0.09) !important;
     }
+    /* 오목하게 파인 아날로그 계기판(VU 미터) 디스플레이 창 */
     html[data-theme="silver"] .bg-\[\#FFFBEB\] {
-      background: linear-gradient(180deg, #FBF4DF 0%, #F7ECCD 100%) !important;
-      border-color: #DFC686 !important;
-      box-shadow: inset 0 2px 4px rgba(120,82,12,0.11), 0 1px 0 rgba(255,255,255,0.85) !important;
+      background: linear-gradient(180deg, #F7E9C4 0%, #FDF4DC 50%, #F2E3BC 100%) !important;
+      border: 1px solid #C8AF6E !important;
+      box-shadow: inset 0 3px 7px rgba(92,62,8,0.18), inset 0 1px 2px rgba(0,0,0,0.12), 0 1px 0 rgba(255,255,255,0.92) !important;
     }
     html[data-theme="silver"] .bg-\[\#F0FDF4\] {
-      background: linear-gradient(180deg, #E3F6EA 0%, #D8F0E1 100%) !important;
-      border-color: #A1D5B5 !important;
-      box-shadow: inset 0 2px 4px rgba(15,82,42,0.10), 0 1px 0 rgba(255,255,255,0.85) !important;
+      background: linear-gradient(180deg, #D2EEDD 0%, #E6F8EC 50%, #C9E8D5 100%) !important;
+      border: 1px solid #82BC99 !important;
+      box-shadow: inset 0 3px 7px rgba(12,72,36,0.16), inset 0 1px 2px rgba(0,0,0,0.10), 0 1px 0 rgba(255,255,255,0.92) !important;
     }
     html[data-theme="silver"] .bg-\[\#EFF6FF\] {
-      background: linear-gradient(180deg, #E2EEFC 0%, #D6E6FA 100%) !important;
-      border-color: #A6C3EB !important;
-      box-shadow: inset 0 2px 4px rgba(25,65,140,0.10), 0 1px 0 rgba(255,255,255,0.85) !important;
+      background: linear-gradient(180deg, #D3E4FA 0%, #E6F0FD 50%, #C9DDF8 100%) !important;
+      border: 1px solid #8BAEE0 !important;
+      box-shadow: inset 0 3px 7px rgba(20,55,125,0.16), inset 0 1px 2px rgba(0,0,0,0.10), 0 1px 0 rgba(255,255,255,0.92) !important;
     }
     html[data-theme="silver"] .bg-\[\#F8F9FA\]:not(body),
     html[data-theme="silver"] .bg-\[\#F2F4F6\]:not(button) {
-      background: linear-gradient(180deg, #E6EBF1 0%, #EDF1F6 100%) !important;
-      border-color: #C2CBD7 !important;
-      box-shadow: inset 0 1.5px 3px rgba(15,23,42,0.08), 0 1px 0 rgba(255,255,255,0.85) !important;
+      background: linear-gradient(180deg, #DBE1EA 0%, #E7ECF3 100%) !important;
+      border: 1px solid #B3BECC !important;
+      box-shadow: inset 0 2px 5px rgba(15,23,42,0.13), 0 1px 0 rgba(255,255,255,0.92) !important;
     }
+    /* 3D 볼록 가공 물리 버튼 & 키캡 (결 없이 매끄럽고 깊은 입체감) */
     html[data-theme="silver"] button.bg-\[\#F2F4F6\],
-    html[data-theme="silver"] button.bg-\[\#F8F9FA\] {
-      background: linear-gradient(180deg, #F7F9FC 0%, #E1E6EE 100%) !important;
-      border-color: #BCC6D4 !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 1.5px 3px rgba(15,23,42,0.10) !important;
+    html[data-theme="silver"] button.bg-\[\#F8F9FA\],
+    html[data-theme="silver"] button.bg-\[\#E5E8EB\] {
+      background: linear-gradient(180deg, #FCFDFE 0%, #E7ECF3 54%, #D5DCE7 100%) !important;
+      border: 1px solid #A3AFBF !important;
+      color: #191F28 !important;
+      text-shadow: 0 1px 0 rgba(255,255,255,0.85);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.98), inset 0 -1.5px 2px rgba(15,23,42,0.10), 0 2.5px 5px rgba(15,23,42,0.17) !important;
     }
     html[data-theme="silver"] button.bg-\[\#2563EB\] {
-      background: linear-gradient(180deg, #3B82F6 0%, #2563EB 55%, #1D4ED8 100%) !important;
-      border-color: #1E40AF !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.38), 0 2px 5px rgba(29,78,216,0.30) !important;
+      background: linear-gradient(180deg, #4F8FF7 0%, #2563EB 50%, #1B4DC7 100%) !important;
+      border: 1px solid #163EA3 !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.35);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.45), inset 0 -2px 3px rgba(10,30,90,0.35), 0 3px 6px rgba(29,78,216,0.36) !important;
     }
     html[data-theme="silver"] button.bg-\[\#15803D\] {
-      background: linear-gradient(180deg, #22C55E 0%, #16A34A 52%, #15803D 100%) !important;
-      border-color: #166534 !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.34), 0 2px 5px rgba(21,128,61,0.30) !important;
+      background: linear-gradient(180deg, #2ECC6B 0%, #16A34A 50%, #127036 100%) !important;
+      border: 1px solid #0E5A2B !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.35);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.42), inset 0 -2px 3px rgba(10,60,25,0.35), 0 3px 6px rgba(21,128,61,0.36) !important;
     }
-    html[data-theme="silver"] button.bg-\[\#191F28\] {
-      background: linear-gradient(180deg, #3B4657 0%, #242C38 55%, #151A22 100%) !important;
-      border-color: #0F172A !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 5px rgba(15,23,42,0.32) !important;
+    html[data-theme="silver"] button.bg-\[\#191F28\],
+    html[data-theme="silver"] button.bg-\[\#333D4B\] {
+      background: linear-gradient(180deg, #475569 0%, #273140 50%, #131820 100%) !important;
+      border: 1px solid #0B0F15 !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.55);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.28), inset 0 -2px 3px rgba(0,0,0,0.45), 0 3px 6px rgba(15,23,42,0.38) !important;
+    }
+    html[data-theme="silver"] button.bg-\[\#B45309\] {
+      background: linear-gradient(180deg, #D97706 0%, #B45309 52%, #92400E 100%) !important;
+      border: 1px solid #78350F !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.35);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.35), 0 3px 6px rgba(146,64,14,0.32) !important;
     }
     html[data-theme="silver"] button.bg-\[\#DC2626\] {
-      background: linear-gradient(180deg, #EF4444 0%, #DC2626 55%, #B91C1C 100%) !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), 0 2px 5px rgba(185,28,28,0.28) !important;
+      background: linear-gradient(180deg, #F85C5C 0%, #DC2626 50%, #A91B1B 100%) !important;
+      border: 1px solid #881414 !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.35);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.38), 0 3px 6px rgba(185,28,28,0.34) !important;
     }
     html[data-theme="silver"] button:active:not(:disabled) {
-      transform: translateY(1px);
-      box-shadow: inset 0 2px 4px rgba(15,23,42,0.20) !important;
+      transform: translateY(1.5px);
+      box-shadow: inset 0 3px 6px rgba(15,23,42,0.28), 0 1px 0 rgba(255,255,255,0.75) !important;
     }
     html[data-theme="silver"] input:not([type="checkbox"]):not([type="radio"]),
     html[data-theme="silver"] select,
     html[data-theme="silver"] textarea {
-      background: #E7ECF2 !important;
-      border-color: #B8C2D0 !important;
-      box-shadow: inset 0 2px 4px rgba(15,23,42,0.09), 0 1px 0 rgba(255,255,255,0.85) !important;
+      background: linear-gradient(180deg, #DCE2EB 0%, #EDF1F7 100%) !important;
+      border: 1px solid #A4B0C0 !important;
+      box-shadow: inset 0 2.5px 5px rgba(15,23,42,0.15), 0 1px 0 rgba(255,255,255,0.92) !important;
     }
     html[data-theme="silver"] input:focus,
     html[data-theme="silver"] select:focus,
     html[data-theme="silver"] textarea:focus {
-      background: #F8FAFC !important;
+      background: #FAFBFE !important;
     }
 
-    /* --- 2) 다크 건메탈 (하이엔드 오디오 앰프 / 브러시드 블랙 알루미늄) --- */
+    /* --- 2) 다크 건메탈 (미세 세로결 건메탈 섀시 + 매끄러운 다크 새틴 카드 + 깊은 3D 입체감) --- */
     html[data-theme="gunmetal"] {
       color-scheme: dark;
     }
@@ -239,134 +258,148 @@
     html[data-theme="gunmetal"] body {
       background-color: #11151B !important;
       background-image:
-        repeating-linear-gradient(90deg, rgba(255,255,255,0.024) 0px, rgba(255,255,255,0.024) 1px, rgba(0,0,0,0.10) 1px, rgba(0,0,0,0.10) 2px),
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.022) 0px, rgba(255,255,255,0.022) 1px, rgba(0,0,0,0.10) 1px, rgba(0,0,0,0.10) 2px),
         linear-gradient(180deg, #171C24 0%, #0D1016 100%) !important;
       background-attachment: fixed;
       color: #F1F5F9 !important;
     }
     html[data-theme="gunmetal"] header {
-      background: linear-gradient(180deg, #272E3A 0%, #1A2029 100%) !important;
-      border-bottom: 1px solid #343E4E !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.10), 0 4px 14px rgba(0,0,0,0.50) !important;
+      background: linear-gradient(180deg, #2C3442 0%, #1E242E 52%, #151A22 100%) !important;
+      border-bottom: 1.5px solid #090C10 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 5px 16px rgba(0,0,0,0.58) !important;
     }
     html[data-theme="gunmetal"] nav {
-      background: linear-gradient(180deg, #212731 0%, #151A22 100%) !important;
-      border-top: 1px solid #343E4E !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 -4px 16px rgba(0,0,0,0.55) !important;
+      background: linear-gradient(180deg, #272E3B 0%, #191F28 50%, #12161D 100%) !important;
+      border-top: 1.5px solid #090C10 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 -5px 18px rgba(0,0,0,0.62) !important;
     }
     html[data-theme="gunmetal"] #introSplash {
-      background: linear-gradient(180deg, #191F28 0%, #0F131A 100%) !important;
+      background: linear-gradient(180deg, #1B222C 0%, #0E1218 100%) !important;
       color: #F1F5F9 !important;
     }
+    /* 카드: 무늬 없는 매끄러운 다크 아노다이징 새틴 패널 + 깊은 3D 입체 음영 */
     html[data-theme="gunmetal"] .bg-white:not(#tsSheetPaper):not(#qtSheetPaper) {
-      background: linear-gradient(180deg, #232A35 0%, #191E27 100%) !important;
-      border-color: #333D4D !important;
+      background: linear-gradient(160deg, #28303D 0%, #1D232D 55%, #161B23 100%) !important;
+      border: 1px solid #394456 !important;
       box-shadow:
-        inset 0 1px 0 rgba(255,255,255,0.09),
-        inset 0 -1px 0 rgba(0,0,0,0.55),
-        0 6px 16px rgba(0,0,0,0.42),
-        0 1px 3px rgba(0,0,0,0.35) !important;
+        inset 0 1.5px 0 rgba(255,255,255,0.14),
+        inset 0 -2px 4px rgba(0,0,0,0.60),
+        0 8px 20px rgba(0,0,0,0.52),
+        0 2px 4px rgba(0,0,0,0.42) !important;
     }
     html[data-theme="gunmetal"] .bg-\[\#F8F9FA\]:not(body),
     html[data-theme="gunmetal"] .bg-\[\#F8F9FA\]\/60,
     html[data-theme="gunmetal"] .bg-white\/80,
     html[data-theme="gunmetal"] .bg-\[\#F2F4F6\]:not(button) {
-      background: linear-gradient(180deg, #131820 0%, #171D26 100%) !important;
-      border-color: #2B3442 !important;
-      box-shadow: inset 0 2px 5px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.05) !important;
+      background: linear-gradient(180deg, #11151C 0%, #171D26 100%) !important;
+      border: 1px solid #2D3746 !important;
+      box-shadow: inset 0 3px 7px rgba(0,0,0,0.62), 0 1px 0 rgba(255,255,255,0.07) !important;
     }
-    /* 오목한 블랙 글래스 VU/LCD 디스플레이 패널 */
+    /* 오목한 블랙 글래스 VU/LCD 계기판 창 */
     html[data-theme="gunmetal"] .bg-\[\#FFFBEB\],
     html[data-theme="gunmetal"] .bg-\[\#FEF3C7\] {
-      background: linear-gradient(180deg, #231B0E 0%, #18130A 100%) !important;
-      border-color: #614718 !important;
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.05) !important;
+      background: linear-gradient(180deg, #21190B 0%, #2C210E 50%, #161107 100%) !important;
+      border: 1px solid #6E511B !important;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.08) !important;
     }
     html[data-theme="gunmetal"] .bg-\[\#F0FDF4\] {
-      background: linear-gradient(180deg, #0D2218 0%, #091811 100%) !important;
-      border-color: #1D5E3C !important;
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.05) !important;
+      background: linear-gradient(180deg, #0B2016 0%, #102B1E 50%, #07160F 100%) !important;
+      border: 1px solid #216B44 !important;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.08) !important;
     }
     html[data-theme="gunmetal"] .bg-\[\#EFF6FF\],
     html[data-theme="gunmetal"] .bg-\[\#F0FDFA\] {
-      background: linear-gradient(180deg, #101E34 0%, #0B1525 100%) !important;
-      border-color: #22467E !important;
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.05) !important;
+      background: linear-gradient(180deg, #0E1B30 0%, #142642 50%, #091221 100%) !important;
+      border: 1px solid #264F8E !important;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.08) !important;
     }
     html[data-theme="gunmetal"] .bg-\[\#FEF2F2\] {
-      background: linear-gradient(180deg, #291216 0%, #1D0C0F 100%) !important;
-      border-color: #6E232D !important;
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.05) !important;
+      background: linear-gradient(180deg, #271014 0%, #34151A 50%, #1B0A0D 100%) !important;
+      border: 1px solid #782631 !important;
+      box-shadow: inset 0 3px 8px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.08) !important;
     }
-    /* 다크 건메탈 텍스트 대비 및 발광 포인트 */
+    /* 다크 건메탈 텍스트 대비 및 LED 발광 */
     html[data-theme="gunmetal"] .text-\[\#191F28\] { color: #F1F5F9 !important; }
     html[data-theme="gunmetal"] .text-\[\#333D4B\] { color: #E2E8F0 !important; }
     html[data-theme="gunmetal"] .text-\[\#4E5968\],
-    html[data-theme="gunmetal"] .text-\[\#6B7684\] { color: #9CA9BA !important; }
-    html[data-theme="gunmetal"] .text-\[\#8B95A1\] { color: #7C8B9E !important; }
+    html[data-theme="gunmetal"] .text-\[\#6B7684\] { color: #A1AEBF !important; }
+    html[data-theme="gunmetal"] .text-\[\#8B95A1\] { color: #8A99AD !important; }
     html[data-theme="gunmetal"] .text-\[\#A16207\],
     html[data-theme="gunmetal"] .text-\[\#92400E\],
-    html[data-theme="gunmetal"] .text-\[\#B45309\] { color: #FBBF24 !important; text-shadow: 0 0 10px rgba(251,191,36,0.22); }
-    html[data-theme="gunmetal"] .text-\[\#15803D\] { color: #34D399 !important; text-shadow: 0 0 10px rgba(52,211,153,0.22); }
+    html[data-theme="gunmetal"] .text-\[\#B45309\] { color: #FBBF24 !important; text-shadow: 0 0 12px rgba(251,191,36,0.30); }
+    html[data-theme="gunmetal"] .text-\[\#15803D\] { color: #34D399 !important; text-shadow: 0 0 12px rgba(52,211,153,0.28); }
     html[data-theme="gunmetal"] .text-\[\#2563EB\],
     html[data-theme="gunmetal"] .text-\[\#1D4ED8\],
     html[data-theme="gunmetal"] .text-\[\#1E40AF\],
     html[data-theme="gunmetal"] .text-\[\#0F766E\],
-    html[data-theme="gunmetal"] .text-\[\#134E4A\] { color: #60A5FA !important; text-shadow: 0 0 10px rgba(96,165,250,0.22); }
+    html[data-theme="gunmetal"] .text-\[\#134E4A\] { color: #60A5FA !important; text-shadow: 0 0 12px rgba(96,165,250,0.28); }
     html[data-theme="gunmetal"] .text-\[\#DC2626\],
     html[data-theme="gunmetal"] .text-\[\#B91C1C\] { color: #F87171 !important; }
-    html[data-theme="gunmetal"] .border-\[\#E5E8EB\] { border-color: #2F3847 !important; }
-    html[data-theme="gunmetal"] .border-\[\#F2F4F6\] { border-color: #262E3B !important; }
-    html[data-theme="gunmetal"] .border-\[\#D1D6DB\] { border-color: #3E495C !important; }
-    html[data-theme="gunmetal"] .divide-\[\#F2F4F6\] > :not([hidden]) ~ :not([hidden]) { border-color: #27303E !important; }
-    html[data-theme="gunmetal"] .divide-\[\#FEF3C7\] > :not([hidden]) ~ :not([hidden]) { border-color: #3E3015 !important; }
+    html[data-theme="gunmetal"] .border-\[\#E5E8EB\] { border-color: #343F50 !important; }
+    html[data-theme="gunmetal"] .border-\[\#F2F4F6\] { border-color: #283140 !important; }
+    html[data-theme="gunmetal"] .border-\[\#D1D6DB\] { border-color: #445166 !important; }
+    html[data-theme="gunmetal"] .divide-\[\#F2F4F6\] > :not([hidden]) ~ :not([hidden]) { border-color: #2A3342 !important; }
+    html[data-theme="gunmetal"] .divide-\[\#FEF3C7\] > :not([hidden]) ~ :not([hidden]) { border-color: #423316 !important; }
     html[data-theme="gunmetal"] .hover\:bg-\[\#F8F9FA\]:hover,
     html[data-theme="gunmetal"] .hover\:bg-\[\#F2F4F6\]:hover,
-    html[data-theme="gunmetal"] .hover\:bg-\[\#FFFBEB\]:hover { background: rgba(255,255,255,0.04) !important; }
+    html[data-theme="gunmetal"] .hover\:bg-\[\#FFFBEB\]:hover { background: rgba(255,255,255,0.05) !important; }
 
-    /* 다크 건메탈 물리 버튼 */
+    /* 다크 건메탈 3D 물리 스위치 버튼 (결 없이 매끄럽고 깊은 입체감) */
     html[data-theme="gunmetal"] button.bg-\[\#F2F4F6\],
-    html[data-theme="gunmetal"] button.bg-\[\#F8F9FA\] {
-      background: linear-gradient(180deg, #323B49 0%, #232A35 100%) !important;
-      border-color: #414D60 !important;
-      color: #E2E8F0 !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 2px 5px rgba(0,0,0,0.42) !important;
+    html[data-theme="gunmetal"] button.bg-\[\#F8F9FA\],
+    html[data-theme="gunmetal"] button.bg-\[\#E5E8EB\] {
+      background: linear-gradient(180deg, #3C4658 0%, #272F3C 52%, #1C222D 100%) !important;
+      border: 1px solid #4C596F !important;
+      color: #F1F5F9 !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.55);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.18), inset 0 -2px 3px rgba(0,0,0,0.50), 0 3px 6px rgba(0,0,0,0.50) !important;
     }
     html[data-theme="gunmetal"] button.bg-\[\#2563EB\] {
-      background: linear-gradient(180deg, #3B82F6 0%, #2563EB 55%, #1D4ED8 100%) !important;
-      border-color: #3B82F6 !important;
+      background: linear-gradient(180deg, #4B8DF8 0%, #2563EB 50%, #1947B8 100%) !important;
+      border: 1px solid #4B8DF8 !important;
       color: #FFFFFF !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.30), 0 0 12px rgba(37,99,235,0.35), 0 2px 6px rgba(0,0,0,0.45) !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.40);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.38), 0 0 14px rgba(37,99,235,0.40), 0 3px 7px rgba(0,0,0,0.52) !important;
     }
     html[data-theme="gunmetal"] button.bg-\[\#15803D\] {
-      background: linear-gradient(180deg, #16A34A 0%, #15803D 55%, #166534 100%) !important;
-      border-color: #22C55E !important;
+      background: linear-gradient(180deg, #27C262 0%, #15803D 50%, #0F5E2C 100%) !important;
+      border: 1px solid #2ECC6B !important;
       color: #FFFFFF !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.26), 0 0 12px rgba(22,163,74,0.30), 0 2px 6px rgba(0,0,0,0.45) !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.40);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.34), 0 0 14px rgba(22,163,74,0.34), 0 3px 7px rgba(0,0,0,0.52) !important;
     }
-    html[data-theme="gunmetal"] button.bg-\[\#191F28\] {
-      background: linear-gradient(180deg, #475569 0%, #334155 55%, #1E293B 100%) !important;
-      border-color: #64748B !important;
+    html[data-theme="gunmetal"] button.bg-\[\#191F28\],
+    html[data-theme="gunmetal"] button.bg-\[\#333D4B\] {
+      background: linear-gradient(180deg, #526075 0%, #343F50 50%, #1E2530 100%) !important;
+      border: 1px solid #64748B !important;
       color: #F8FAFC !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 6px rgba(0,0,0,0.50) !important;
+      text-shadow: 0 -1px 1px rgba(0,0,0,0.55);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.26), 0 3px 7px rgba(0,0,0,0.55) !important;
+    }
+    html[data-theme="gunmetal"] button.bg-\[\#B45309\] {
+      background: linear-gradient(180deg, #D97706 0%, #B45309 52%, #92400E 100%) !important;
+      border: 1px solid #F59E0B !important;
+      color: #FFFFFF !important;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.30), 0 3px 7px rgba(0,0,0,0.50) !important;
     }
     html[data-theme="gunmetal"] button.bg-\[\#DC2626\] {
-      background: linear-gradient(180deg, #EF4444 0%, #DC2626 55%, #B91C1C 100%) !important;
+      background: linear-gradient(180deg, #F55555 0%, #DC2626 50%, #9E1919 100%) !important;
+      border: 1px solid #F87171 !important;
       color: #FFFFFF !important;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 6px rgba(0,0,0,0.45) !important;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.30), 0 3px 7px rgba(0,0,0,0.52) !important;
     }
-    html[data-theme="gunmetal"] button.text-white { color: #FFFFFF !important; text-shadow: none !important; }
+    html[data-theme="gunmetal"] button.text-white { color: #FFFFFF !important; text-shadow: 0 -1px 1px rgba(0,0,0,0.35) !important; }
     html[data-theme="gunmetal"] button:active:not(:disabled) {
-      transform: translateY(1px);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.60) !important;
+      transform: translateY(1.5px);
+      box-shadow: inset 0 3px 7px rgba(0,0,0,0.70) !important;
     }
     html[data-theme="gunmetal"] input:not([type="checkbox"]):not([type="radio"]),
     html[data-theme="gunmetal"] select,
     html[data-theme="gunmetal"] textarea {
-      background: #0F131A !important;
+      background: linear-gradient(180deg, #0B0E14 0%, #121720 100%) !important;
       color: #F1F5F9 !important;
-      border-color: #364152 !important;
-      box-shadow: inset 0 2px 5px rgba(0,0,0,0.55), 0 1px 0 rgba(255,255,255,0.06) !important;
+      border: 1px solid #3C485B !important;
+      box-shadow: inset 0 3px 6px rgba(0,0,0,0.66), 0 1px 0 rgba(255,255,255,0.08) !important;
     }
     html[data-theme="gunmetal"] input::placeholder,
     html[data-theme="gunmetal"] textarea::placeholder {
@@ -375,8 +408,12 @@
     /* 인쇄용 A4 명세표·견적서 종이 영역은 항상 순백색 유지 */
     html[data-theme="gunmetal"] #tsSheetPaper,
     html[data-theme="gunmetal"] #qtSheetPaper,
-    html[data-theme="gunmetal"] #statementPrintPortal {
+    html[data-theme="gunmetal"] #statementPrintPortal,
+    html[data-theme="silver"] #tsSheetPaper,
+    html[data-theme="silver"] #qtSheetPaper,
+    html[data-theme="silver"] #statementPrintPortal {
       background: #FFFFFF !important;
+      background-image: none !important;
       color: #111827 !important;
       box-shadow: 0 8px 28px rgba(0,0,0,0.55) !important;
     }
