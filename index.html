@@ -3983,13 +3983,34 @@
     const { pending, done } = getDeliveryTasksForDate(dateStr);
     const totalDoneAmt = done.reduce((acc, r) => acc + num(r.totalAmount), 0);
     const doneQty189 = done.reduce((acc, r) => acc + Math.max(0, num(r.qty189)), 0);
-    const remainQty189 = pending.reduce((acc, t) => {
+    const pendingExpected189 = pending.reduce((acc, t) => {
       const plannedQty = (t.plannedItems && num(t.plannedItems.qty189) > 0) ? num(t.plannedItems.qty189) : 0;
       if (plannedQty > 0) return acc + plannedQty;
       if (t.isOneTime || isPetOnlyClient(t.client)) return acc;
       return acc + Math.max(0, parseClientNum(t.client?.qty));
     }, 0);
-    const prepQty189 = doneQty189 + remainQty189;
+    const doneExpected189 = done.reduce((acc, r) => {
+      if (r.isPrepaidDeposit) return acc;
+      if (r.expectedQty189 !== undefined && r.expectedQty189 !== null) {
+        return acc + Math.max(0, num(r.expectedQty189));
+      }
+      if (r.scheduleId) {
+        const sc = state.deliverySchedules.find(s => String(s.id) === String(r.scheduleId));
+        if (sc?.plannedItems && num(sc.plannedItems.qty189) > 0) {
+          return acc + num(sc.plannedItems.qty189);
+        }
+      }
+      if (!r.isOneTime && r.clientId) {
+        const cl = state.clients.find(c => c.id === r.clientId);
+        if (cl && !isPetOnlyClient(cl)) {
+          const defQ = Math.max(0, parseClientNum(cl.qty));
+          if (defQ > 0) return acc + defQ;
+        }
+      }
+      return acc + Math.max(0, num(r.qty189));
+    }, 0);
+    const prepQty189 = pendingExpected189 + doneExpected189;
+    const remainQty189 = prepQty189 - doneQty189;
     const isQtyMode = state.deliverySummaryMode === 'qty';
     const prepTasks = pending
       .map((t, idx) => ({ task: t, idx, prep: getTaskPrepAlertInfo(t) }))
@@ -5400,6 +5421,12 @@
       defaultQty189 = rawQty !== '' ? parseClientNum(rawQty) : 1;
     }
 
+    const expectedQty189 = (editingRecord && editingRecord.expectedQty189 !== undefined && editingRecord.expectedQty189 !== null)
+      ? Math.max(0, num(editingRecord.expectedQty189))
+      : ((planned && num(planned.qty189) > 0)
+        ? num(planned.qty189)
+        : ((isOneTime || isPet) ? 0 : Math.max(0, parseClientNum(client?.qty))));
+
     const defaultPrice189 = editingRecord ? num(editingRecord.price189) : parseClientNum(client?.price);
     const defaultEmpty = editingRecord ? num(editingRecord.emptyReturned) : (isOneTime || isPet ? 0 : defaultQty189);
 
@@ -5863,6 +5890,7 @@
         clientId: isOneTime ? null : clientId,
         clientName: cName,
         qty189: q189,
+        expectedQty189,
         price189: p189,
         emptyReturned: emp,
         extraItems,
