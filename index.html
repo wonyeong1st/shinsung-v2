@@ -1177,6 +1177,27 @@
     return nextVal;
   }
 
+  function markClientsTaxIssuedBatch(entries, year, month) {
+    const ym = getTaxIssuedMonthKey(year, month);
+    if (!state.taxIssuedByMonth || typeof state.taxIssuedByMonth !== 'object') {
+      state.taxIssuedByMonth = {};
+    }
+    if (!state.taxIssuedByMonth[ym] || typeof state.taxIssuedByMonth[ym] !== 'object') {
+      state.taxIssuedByMonth[ym] = {};
+    }
+    let count = 0;
+    (entries || []).forEach(entry => {
+      const c = entry && entry.client ? entry.client : entry;
+      if (!c) return;
+      const ck = getTaxIssuedClientKey(c.id, c.name);
+      state.taxIssuedByMonth[ym][ck] = true;
+      count++;
+    });
+    saveJSON(KEYS.taxIssuedByMonth, state.taxIssuedByMonth);
+    if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['meta']);
+    return count;
+  }
+
   /* ===================================================================
    * 4. Navigation & Router
    * =================================================================== */
@@ -12392,17 +12413,69 @@
           showToast('홈택스 일괄발급은 1회 최대 100건까지 가능합니다. 100건 이하로 선택해 주세요.');
           return;
         }
-        generateHometaxBatchExcel({ selectedList: curSelected, issueDate, receiptType, year, month, closingFilter });
+        const savedScroll = listEl ? listEl.scrollTop : 0;
+        const reopenBatchModal = () => openHometaxBatchModal({ year, month, closingFilter, issueDate, receiptType, selectedMap, listScrollTop: savedScroll });
+
+        openCustomModal(`
+          <div class="bg-white rounded-[12px] p-5 w-full max-w-sm border border-[#E5E8EB] space-y-4">
+            <div class="space-y-1.5">
+              <div class="text-base font-bold text-[#191F28]">엑셀 다운로드 및 발행 표시</div>
+              <p class="text-xs text-[#333D4B] leading-relaxed">
+                선택한 <strong class="text-[#2563EB]">${curSelected.length}곳</strong>의 홈택스 엑셀을 다운로드하면서<br/>
+                <strong class="text-[#15803D]">${month + 1}월 세금계산서 '발행' 배지</strong>도 함께 달까요?
+              </p>
+              <p class="text-[11px] text-[#8B95A1]">개별 거래처 원장에서 언제든 켜고 끌 수 있습니다.</p>
+            </div>
+            <div class="space-y-2">
+              <button type="button" id="htConfirmWithBadgeBtn" class="w-full py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm transition">
+                엑셀 다운로드 + 발행 표시 (${curSelected.length}건)
+              </button>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="htConfirmExcelOnlyBtn" class="py-2.5 rounded-[8px] bg-[#191F28] hover:bg-[#2C3540] text-white font-bold text-xs transition">
+                  엑셀만 다운로드
+                </button>
+                <button type="button" id="htConfirmCancelBtn" class="py-2.5 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-xs transition">
+                  취소
+                </button>
+              </div>
+            </div>
+          </div>
+        `);
+
+        document.getElementById('htConfirmWithBadgeBtn').onclick = () => {
+          const ok = generateHometaxBatchExcel({ selectedList: curSelected, issueDate, receiptType, year, month, closingFilter, suppressToast: true });
+          if (ok) {
+            markClientsTaxIssuedBatch(curSelected, year, month);
+            closeCustomModal();
+            if (state.activeTab === 'sales' && state.salesSubTab === 'ledger') {
+              renderClientLedgerResultsOnly();
+            }
+            showToast(`✅ 엑셀(${curSelected.length}건) 다운로드 및 ${month + 1}월 발행 표시 완료!`);
+          } else {
+            reopenBatchModal();
+          }
+        };
+
+        document.getElementById('htConfirmExcelOnlyBtn').onclick = () => {
+          const ok = generateHometaxBatchExcel({ selectedList: curSelected, issueDate, receiptType, year, month, closingFilter });
+          if (ok) {
+            closeCustomModal();
+          } else {
+            reopenBatchModal();
+          }
+        };
+
+        document.getElementById('htConfirmCancelBtn').onclick = reopenBatchModal;
       };
     }
 
     renderModal();
   }
 
-  function generateHometaxBatchExcel({ selectedList, issueDate, receiptType, year, month, closingFilter }) {
+  function generateHometaxBatchExcel({ selectedList, issueDate, receiptType, year, month, closingFilter, suppressToast = false }) {
     if (typeof XLSX === 'undefined') {
       showToast('엑셀 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
-      return;
+      return false;
     }
 
     const sup = getSupplierInfo();
@@ -12411,13 +12484,13 @@
     const supCeo = (sup.ceo || '').trim();
     if (supBizDigits.length !== 10 || !supName || !supCeo) {
       showToast('먼저 [설정 → 상호·공급자 정보]에서 공급자 사업자번호(10자리)와 대표자명을 입력해 주세요.');
-      return;
+      return false;
     }
 
     const cleanDate = digitsOnly(issueDate || todayISO());
     if (cleanDate.length !== 8) {
       showToast('작성일자 형식이 올바르지 않습니다.');
-      return;
+      return false;
     }
     const dayTwo = cleanDate.slice(6, 8);
 
@@ -12504,11 +12577,13 @@
 
     try {
       XLSX.writeFile(wb, filename, { bookType: 'biff8' });
-      showToast(`홈택스 일괄발급 엑셀(${selectedList.length}건)이 다운로드되었습니다.`);
+      if (!suppressToast) showToast(`홈택스 일괄발급 엑셀(${selectedList.length}건)이 다운로드되었습니다.`);
+      return true;
     } catch (err) {
       console.error('Hometax Excel export error:', err);
       XLSX.writeFile(wb, filename.replace(/\.xls$/, '.xlsx'), { bookType: 'xlsx' });
-      showToast(`홈택스 일괄발급 엑셀(${selectedList.length}건)이 다운로드되었습니다.`);
+      if (!suppressToast) showToast(`홈택스 일괄발급 엑셀(${selectedList.length}건)이 다운로드되었습니다.`);
+      return true;
     }
   }
 
