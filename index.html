@@ -302,7 +302,8 @@
       border: 1px solid #6E511B !important;
       box-shadow: inset 0 3px 8px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.08) !important;
     }
-    html[data-theme="gunmetal"] .bg-\[\#F0FDF4\] {
+    html[data-theme="gunmetal"] .bg-\[\#F0FDF4\],
+    html[data-theme="gunmetal"] .bg-\[\#DCFCE7\] {
       background: linear-gradient(180deg, #0B2016 0%, #102B1E 50%, #07160F 100%) !important;
       border: 1px solid #216B44 !important;
       box-shadow: inset 0 3px 8px rgba(0,0,0,0.72), 0 1px 0 rgba(255,255,255,0.08) !important;
@@ -327,7 +328,8 @@
     html[data-theme="gunmetal"] .text-\[\#A16207\],
     html[data-theme="gunmetal"] .text-\[\#92400E\],
     html[data-theme="gunmetal"] .text-\[\#B45309\] { color: #FBBF24 !important; text-shadow: 0 0 12px rgba(251,191,36,0.30); }
-    html[data-theme="gunmetal"] .text-\[\#15803D\] { color: #34D399 !important; text-shadow: 0 0 12px rgba(52,211,153,0.28); }
+    html[data-theme="gunmetal"] .text-\[\#15803D\],
+    html[data-theme="gunmetal"] .text-\[\#166534\] { color: #34D399 !important; text-shadow: 0 0 12px rgba(52,211,153,0.28); }
     html[data-theme="gunmetal"] .text-\[\#2563EB\],
     html[data-theme="gunmetal"] .text-\[\#1D4ED8\],
     html[data-theme="gunmetal"] .text-\[\#1E40AF\],
@@ -612,7 +614,8 @@
     deliverySchedules: 'deliverySchedules',
     deliveryRecords: 'deliveryRecords',
     deliverySellPrices: 'deliverySellPrices',
-    deliveryDateOrders: 'deliveryDateOrders'
+    deliveryDateOrders: 'deliveryDateOrders',
+    taxIssuedByMonth: 'shinsungTaxIssuedByMonth'
   };
 
   const DEFAULT_ITEMS = [
@@ -1009,7 +1012,8 @@
     deliverySchedules: loadJSON(KEYS.deliverySchedules, []),
     deliveryRecords: loadJSON(KEYS.deliveryRecords, []),
     deliverySellPrices: loadJSON(KEYS.deliverySellPrices, {}),
-    deliveryDateOrders: loadJSON(KEYS.deliveryDateOrders, {})
+    deliveryDateOrders: loadJSON(KEYS.deliveryDateOrders, {}),
+    taxIssuedByMonth: loadJSON(KEYS.taxIssuedByMonth, {})
   };
 
   function getCompanyName() {
@@ -1134,6 +1138,43 @@
     saveJSON(KEYS.deliverySellPrices, state.deliverySellPrices);
     saveJSON(KEYS.deliveryDateOrders, state.deliveryDateOrders);
     if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['delivery']);
+  }
+
+  function getTaxIssuedMonthKey(year, month) {
+    return `${year}-${String(month + 1).padStart(2, '0')}`;
+  }
+
+  function getTaxIssuedClientKey(clientId, clientName) {
+    return clientId ? `c_${clientId}` : `o_${String(clientName || '').trim()}`;
+  }
+
+  function isClientTaxIssued(clientId, clientName, year, month) {
+    const ym = getTaxIssuedMonthKey(year, month);
+    const ck = getTaxIssuedClientKey(clientId, clientName);
+    return Boolean(state.taxIssuedByMonth && state.taxIssuedByMonth[ym] && state.taxIssuedByMonth[ym][ck]);
+  }
+
+  function toggleClientTaxIssued(clientId, clientName, year, month) {
+    const ym = getTaxIssuedMonthKey(year, month);
+    const ck = getTaxIssuedClientKey(clientId, clientName);
+    if (!state.taxIssuedByMonth || typeof state.taxIssuedByMonth !== 'object') {
+      state.taxIssuedByMonth = {};
+    }
+    if (!state.taxIssuedByMonth[ym] || typeof state.taxIssuedByMonth[ym] !== 'object') {
+      state.taxIssuedByMonth[ym] = {};
+    }
+    const nextVal = !state.taxIssuedByMonth[ym][ck];
+    if (nextVal) {
+      state.taxIssuedByMonth[ym][ck] = true;
+    } else {
+      delete state.taxIssuedByMonth[ym][ck];
+      if (Object.keys(state.taxIssuedByMonth[ym]).length === 0) {
+        delete state.taxIssuedByMonth[ym];
+      }
+    }
+    saveJSON(KEYS.taxIssuedByMonth, state.taxIssuedByMonth);
+    if (typeof scheduleCloudSync === 'function') scheduleCloudSync(['meta']);
+    return nextVal;
   }
 
   /* ===================================================================
@@ -6328,7 +6369,8 @@
               { k: '25', l: '25일마감' },
               { k: 'eom', l: '말일마감' },
               { k: 'other', l: '기타마감' },
-              { k: 'unpaid', l: '미수보유' }
+              { k: 'unpaid', l: '미수보유' },
+              { k: 'unissued', l: '미발행' }
             ].map(f => `
               <button type="button" onclick="setLedgerClosingFilter('${f.k}')" class="px-2.5 py-1.5 rounded-[6px] text-xs font-semibold transition ${
                 filter === f.k ? 'bg-[#191F28] hover:bg-[#2C3540] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'
@@ -6395,7 +6437,8 @@
         cycleCount: cycleRecs.length,
         cycleSales,
         cycleQty189,
-        allUnpaid
+        allUnpaid,
+        taxIssued: isClientTaxIssued(c.id, c.name, y, m)
       });
     });
 
@@ -6423,7 +6466,8 @@
         cycleCount: cycleRecs.length,
         cycleSales,
         cycleQty189,
-        allUnpaid
+        allUnpaid,
+        taxIssued: isClientTaxIssued(null, name, y, m)
       });
     });
 
@@ -6432,6 +6476,7 @@
       if (filter === '25' && item.closingDay !== '25') return false;
       if (filter === 'other' && (!item.closingDay || item.closingDay === 'none' || item.closingDay === 'eom' || item.closingDay === '25')) return false;
       if (filter === 'unpaid' && item.allUnpaid <= 0) return false;
+      if (filter === 'unissued' && (item.isOneTime || !item.closingDay || item.closingDay === 'none' || item.cycleSales <= 0 || item.taxIssued)) return false;
       if (kw) {
         const matchName = (item.clientName || '').toLowerCase().includes(kw) || getChosung(item.clientName || '').toLowerCase().includes(kw);
         if (!matchName) return false;
@@ -6496,6 +6541,7 @@
                         ? 'bg-[#F2F4F6] text-[#333D4B]'
                         : (item.closingDay === 'eom' ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'bg-[#F2F4F6] text-[#6B7684]')
                     }">${escapeHtml(item.closingBadge)}</span>
+                    ${item.taxIssued ? `<span class="px-2 py-0.5 rounded-[6px] text-[10px] font-bold bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0]">발행</span>` : ''}
                   </div>
                   <div class="text-[11px] text-[#6B7684] mt-1">
                     집계기간: <b>${item.range.start.slice(5)} ~ ${item.range.end.slice(5)}</b> · 납품 <b>${item.cycleCount}회</b> (18.9L ${item.cycleQty189}통)
@@ -6618,6 +6664,9 @@
 
       const prevRange = getBillingCycleRange(closingDay, cycleMonth === 0 ? cycleYear - 1 : cycleYear, cycleMonth === 0 ? 11 : cycleMonth - 1);
       const curRange = getBillingCycleRange(closingDay, cycleYear, cycleMonth);
+      const targetTaxYear = activePreset === 'prevCycle' ? (cycleMonth === 0 ? cycleYear - 1 : cycleYear) : cycleYear;
+      const targetTaxMonth = activePreset === 'prevCycle' ? (cycleMonth === 0 ? 11 : cycleMonth - 1) : cycleMonth;
+      const isTaxIssued = isClientTaxIssued(clientId, cName, targetTaxYear, targetTaxMonth);
 
       openCustomModal(`
         <div class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3 max-h-[92vh] overflow-y-auto">
@@ -6632,6 +6681,15 @@
               </div>
             </div>
             <button type="button" onclick="closeCustomModal()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 bg-[#F8F9FA] border border-[#E5E8EB] rounded-[8px] px-2 py-1.5">
+            <button type="button" id="stMonthPrevBtn" class="w-8 h-8 rounded-[6px] bg-white border border-[#E5E8EB] text-[#333D4B] font-bold text-xs flex items-center justify-center shrink-0">◀</button>
+            <div class="text-center min-w-0">
+              <div class="text-xs font-bold text-[#191F28]">${targetTaxYear}년 ${targetTaxMonth + 1}월 마감 기준</div>
+              <div class="text-[10px] text-[#8B95A1]">${activePreset === 'unpaidOnly' ? '미수전표 전체 조회' : (activePreset === 'all' ? '전체 기간 조회' : `${startStr} ~ ${endStr}`)}</div>
+            </div>
+            <button type="button" id="stMonthNextBtn" class="w-8 h-8 rounded-[6px] bg-white border border-[#E5E8EB] text-[#333D4B] font-bold text-xs flex items-center justify-center shrink-0">▶</button>
           </div>
 
           <div class="grid grid-cols-4 gap-1">
@@ -6740,6 +6798,22 @@
           </div>
 
           <div class="space-y-2 pt-1">
+            <button type="button" id="stTaxIssuedToggleBtn" class="w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] border transition ${
+              isTaxIssued
+                ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534]'
+                : 'bg-[#F8F9FA] border-[#E5E8EB] text-[#333D4B]'
+            }">
+              <span class="flex items-center gap-2 text-xs font-bold">
+                <span class="inline-block w-2 h-2 rounded-full ${isTaxIssued ? 'bg-[#16A34A]' : 'bg-[#CBD5E1]'}"></span>
+                <span>${targetTaxMonth + 1}월 세금계산서 발행</span>
+              </span>
+              <span class="flex items-center gap-2">
+                <span class="text-[11px] font-bold ${isTaxIssued ? 'text-[#15803D]' : 'text-[#8B95A1]'}">${isTaxIssued ? '발행 완료' : '미발행'}</span>
+                <span class="relative inline-flex items-center w-9 h-5 rounded-full transition-colors ${isTaxIssued ? 'bg-[#16A34A]' : 'bg-[#CBD5E1]'}">
+                  <span style="background:#ffffff !important;" class="inline-block w-4 h-4 rounded-full shadow transition-transform ${isTaxIssued ? 'translate-x-[18px]' : 'translate-x-[2px]'}"></span>
+                </span>
+              </span>
+            </button>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" id="stPdfBtn" class="py-3 rounded-[8px] bg-[#191F28] hover:bg-[#2C3540] text-white font-bold text-sm transition">거래명세표 PDF</button>
               <button type="button" id="stCopyTextBtn" class="py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm transition">카톡·문자 복사</button>
@@ -6748,6 +6822,38 @@
           </div>
         </div>
       `);
+
+      const taxToggleBtn = document.getElementById('stTaxIssuedToggleBtn');
+      if (taxToggleBtn) {
+        taxToggleBtn.onclick = () => {
+          const nextOn = toggleClientTaxIssued(clientId, cName, targetTaxYear, targetTaxMonth);
+          renderStatementContent();
+          if (state.activeTab === 'sales' && state.salesSubTab === 'ledger') {
+            renderClientLedgerResultsOnly();
+          }
+          showToast(nextOn
+            ? `✅ ${targetTaxMonth + 1}월 세금계산서 발행으로 표시했습니다.`
+            : `${targetTaxMonth + 1}월 세금계산서 발행 표시를 해제했습니다.`);
+        };
+      }
+
+      const shiftModalMonth = (delta) => {
+        let nextY = targetTaxYear;
+        let nextM = targetTaxMonth + delta;
+        if (nextM < 0) { nextM = 11; nextY--; }
+        else if (nextM > 11) { nextM = 0; nextY++; }
+        cycleYear = nextY;
+        cycleMonth = nextM;
+        activePreset = 'currentCycle';
+        const nextRange = getBillingCycleRange(closingDay, cycleYear, cycleMonth);
+        startStr = nextRange.start;
+        endStr = nextRange.end;
+        renderStatementContent();
+      };
+      const monthPrevBtn = document.getElementById('stMonthPrevBtn');
+      const monthNextBtn = document.getElementById('stMonthNextBtn');
+      if (monthPrevBtn) monthPrevBtn.onclick = () => shiftModalMonth(-1);
+      if (monthNextBtn) monthNextBtn.onclick = () => shiftModalMonth(1);
 
       document.getElementById('stPresetCur').onclick = () => {
         activePreset = 'currentCycle';
@@ -9860,6 +9966,7 @@
       exportedAt: new Date().toISOString(),
       companyName: getCompanyName(),
       supplierInfo: state.supplierInfo,
+      taxIssuedByMonth: state.taxIssuedByMonth || {},
       clients: state.clients,
       io: {
         items: state.items,
@@ -9953,6 +10060,10 @@
         accountHolder: String(data.supplierInfo.accountHolder || '').trim()
       };
       saveJSON(KEYS.supplierInfo, state.supplierInfo);
+    }
+    if (data.taxIssuedByMonth && typeof data.taxIssuedByMonth === 'object') {
+      state.taxIssuedByMonth = data.taxIssuedByMonth;
+      saveJSON(KEYS.taxIssuedByMonth, state.taxIssuedByMonth);
     }
     if (Array.isArray(data.clients)) {
       state.clients = data.clients;
@@ -10436,6 +10547,7 @@
         lastDeviceId: cloudState.deviceId,
         companyName: getCompanyName(),
         supplierInfo: state.supplierInfo,
+        taxIssuedByMonth: state.taxIssuedByMonth || {},
         deliveryYears,
         counts: {
           clients: state.clients.length,
@@ -10517,6 +10629,10 @@
             accountHolder: String(meta.supplierInfo.accountHolder || '').trim()
           };
           saveJSON(KEYS.supplierInfo, state.supplierInfo);
+        }
+        if (meta.taxIssuedByMonth && typeof meta.taxIssuedByMonth === 'object') {
+          state.taxIssuedByMonth = meta.taxIssuedByMonth;
+          saveJSON(KEYS.taxIssuedByMonth, state.taxIssuedByMonth);
         }
         if (clientsSnap.exists && Array.isArray(clientsSnap.data()?.clients)) {
           state.clients = clientsSnap.data().clients;
