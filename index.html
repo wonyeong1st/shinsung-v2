@@ -2601,22 +2601,244 @@
           <div class="text-xs font-bold text-[#6B7684] whitespace-nowrap">
             검색 결과 <strong id="cFilteredCount" class="text-[#2563EB] text-sm font-bold">0</strong>곳
           </div>
-          <button type="button" id="cToggleFormBtn" onclick="toggleClientForm()" class="px-3.5 py-2 rounded-[8px] text-xs font-bold transition  whitespace-nowrap ${
-            state.clientFormOpen
-              ? 'bg-[#F2F4F6] text-[#6B7684] border border-[#E5E8EB]'
-              : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white  '
-          }">
-            ${state.clientFormOpen ? '▲ 등록창 접기' : '＋ 거래처 등록'}
+          <button type="button" id="cToggleFormBtn" onclick="openClientFormModal()" class="px-3.5 py-2 rounded-[8px] text-xs font-bold transition whitespace-nowrap bg-[#2563EB] hover:bg-[#1D4ED8] text-white">
+            ＋ 거래처 등록
           </button>
         </div>
 
-        <!-- 접이식 거래처 등록/수정 폼 -->
-        <div id="cFormWrap" class="${state.clientFormOpen ? 'block' : 'hidden'} bg-white rounded-[12px] border border-[#BFDBFE]  p-4 space-y-3">
-          <div class="flex items-center justify-between pb-2 border-b border-[#F2F4F6]">
-            <div id="cFormTitle" class="text-sm font-bold text-[#191F28]">새 거래처 등록</div>
-            <button type="button" onclick="closeClientForm()" class="text-xs font-bold text-[#8B95A1] px-2 py-1">닫기 ✕</button>
+        <!-- 검색, 정렬, 보기모드, 빠른 필터 -->
+        <div class="bg-white rounded-[12px] border border-[#E5E8EB] p-3 space-y-2.5">
+          <div class="relative">
+            <input type="text" id="cSearchInput" value="${escapeHtml(state.clientSearch)}" oninput="onClientSearchInput(this.value)" placeholder="거래처명, 초성(ㅎㅂ), 주소, 메모 검색" class="w-full pl-3.5 pr-9 py-2.5 bg-[#F2F4F6] border border-[#E5E8EB] rounded-[8px] text-sm font-medium focus:bg-white focus:border-[#2563EB] outline-none" />
+            <button type="button" id="cClearSearchBtn" onclick="clearClientSearch()" class="${state.clientSearch ? 'flex' : 'hidden'} absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full text-[#8B95A1] hover:text-[#333D4B] font-bold text-sm">✕</button>
           </div>
 
+          <div class="flex items-center gap-2">
+            <select id="cSortSelect" onchange="onClientSortChange(this.value)" class="flex-1 px-3 py-2 bg-[#F2F4F6] border border-[#E5E8EB] rounded-[8px] text-xs font-bold text-[#333D4B] outline-none">
+              <option value="name" ${state.clientSort === 'name' ? 'selected' : ''}>가나다순</option>
+              <option value="course" ${state.clientSort === 'course' ? 'selected' : ''}>배송 코스순</option>
+              <option value="stockDesc" ${state.clientSort === 'stockDesc' ? 'selected' : ''}>통재고 많은순</option>
+              <option value="rentalDesc" ${state.clientSort === 'rentalDesc' ? 'selected' : ''}>임대 많은순</option>
+              <option value="recent" ${state.clientSort === 'recent' ? 'selected' : ''}>최근 등록순</option>
+            </select>
+            <button type="button" id="cViewToggleBtn" onclick="toggleClientViewMode()" class="px-3.5 py-2 rounded-[8px] text-xs font-bold border transition whitespace-nowrap  ${
+              state.clientViewMode === 'list'
+                ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#2563EB]'
+                : 'bg-[#F2F4F6] text-[#333D4B] border-[#E5E8EB]'
+            }">
+              ${state.clientViewMode === 'card' ? '≡ 간략히' : '□ 자세히'}
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#F2F4F6]">
+            <button type="button" onclick="setClientFilter('all')" class="py-1.5 rounded-[6px] text-xs font-semibold transition ${state.clientFilterMode === 'all' ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'}">전체 보기</button>
+            <button type="button" onclick="setClientFilter('hasStock')" class="py-1.5 rounded-[6px] text-xs font-semibold transition ${state.clientFilterMode === 'hasStock' ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'}">통재고 보유</button>
+            <button type="button" onclick="setClientFilter('hasRental')" class="py-1.5 rounded-[6px] text-xs font-semibold transition ${state.clientFilterMode === 'hasRental' ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'}">임대 보유</button>
+          </div>
+        </div>
+
+        <ul id="cListContainer" class="space-y-2.5"></ul>
+      </div>
+    `;
+
+    renderClientsListOnly();
+  }
+
+  function renderClientsListOnly() {
+    const listEl = document.getElementById('cListContainer');
+    if (!listEl) return;
+
+    let sumRental = 0;
+    let sumStock = 0;
+    state.clients.forEach(item => {
+      sumRental += parseClientNum(item.rental);
+      sumStock += parseClientNum(item.stock);
+    });
+    document.getElementById('cTotalCount').innerText = state.clients.length.toLocaleString();
+    document.getElementById('cTotalRental').innerText = sumRental.toLocaleString();
+    document.getElementById('cTotalStock').innerText = sumStock.toLocaleString();
+
+    const keyword = (state.clientSearch || '').trim().toLowerCase();
+    let filtered = state.clients.filter(item => {
+      if (state.clientFilterMode === 'hasStock' && parseClientNum(item.stock) <= 0) return false;
+      if (state.clientFilterMode === 'hasRental' && parseClientNum(item.rental) <= 0) return false;
+      if (!keyword) return true;
+      return (
+        (item.name || '').toLowerCase().includes(keyword) ||
+        getChosung(item.name || '').toLowerCase().includes(keyword) ||
+        (item.addr || '').toLowerCase().includes(keyword) ||
+        (item.memo || '').toLowerCase().includes(keyword) ||
+        (item.phone || '').toLowerCase().includes(keyword) ||
+        (item.rental || '').toLowerCase().includes(keyword)
+      );
+    });
+
+    filtered.sort((a, b) => {
+      if (state.clientSort === 'course') {
+        const oa = a.courseOrder !== undefined ? a.courseOrder : 999999;
+        const ob = b.courseOrder !== undefined ? b.courseOrder : 999999;
+        if (oa !== ob) return oa - ob;
+        return (a.name || '').localeCompare(b.name || '');
+      }
+      if (state.clientSort === 'stockDesc') return parseClientNum(b.stock) - parseClientNum(a.stock);
+      if (state.clientSort === 'rentalDesc') return parseClientNum(b.rental) - parseClientNum(a.rental);
+      if (state.clientSort === 'recent') return (b.id || 0) - (a.id || 0);
+      return (a.name || '').localeCompare(b.name || '');
+    });
+
+    document.getElementById('cFilteredCount').innerText = filtered.length.toLocaleString();
+    listEl.innerHTML = '';
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <li class="text-center py-12 px-4 bg-white rounded-[12px] border border-dashed border-[#D1D6DB]">
+          <div class="text-sm font-bold text-[#191F28]">${state.clients.length === 0 ? '등록된 거래처가 없습니다' : '조건에 맞는 거래처가 없습니다'}</div>
+          <div class="text-xs text-[#8B95A1] mt-1.5 leading-relaxed">
+            ${state.clients.length === 0
+              ? '상단 <b>[＋ 거래처 등록]</b>으로 추가하거나<br/>하단 <b>[설정]</b>에서 기존 거래처 백업 파일을 불러오세요.'
+              : '검색어나 필터 조건을 변경해 보세요.'}
+          </div>
+        </li>
+      `;
+      return;
+    }
+
+    const isSimple = state.clientViewMode === 'list';
+
+    filtered.forEach(item => {
+      const li = document.createElement('li');
+      li.className = 'select-none bg-white rounded-[12px] border border-[#E5E8EB] border-l-4 border-l-[#2563EB]  p-3.5 transition cursor-pointer';
+
+      const searchQuery = escapeJsAttr(item.addr || item.name || '');
+      const addrHtml = item.addr
+        ? `<span class="text-xs text-[#6B7684] break-words flex-1">${escapeHtml(item.addr)}</span>
+           <button type="button" onclick="openNaverMap(event, '${searchQuery}')" class="px-2.5 py-1 rounded-[6px] bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] text-[11px] font-bold shrink-0">네이버지도</button>`
+        : `<span class="text-xs text-[#8B95A1]">주소 미입력</span>`;
+
+      const phoneHtml = item.phone
+        ? `<div class="flex items-center justify-between gap-2">
+             <span class="text-xs text-[#6B7684]">${escapeHtml(item.phone)}</span>
+             <a href="tel:${escapeHtml(item.phone)}" onclick="event.stopPropagation()" class="px-2.5 py-1 rounded-[6px] bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] text-[11px] font-bold shrink-0">통화하기</a>
+           </div>`
+        : '';
+
+      const extraBadges = [];
+      if (item.statementName && item.statementName.trim()) {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold">명세표: ${escapeHtml(item.statementName.trim())}</span>`);
+      }
+      if (item.paymentType && item.paymentType !== '미지정') {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">${escapeHtml(item.paymentType)}</span>`);
+      }
+      const closingBadge = formatClientClosingBadge(item);
+      if (closingBadge) {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#F8F9FA] border border-[#E5E8EB] text-[#333D4B] text-[11px] font-bold">${escapeHtml(closingBadge)}</span>`);
+      }
+      const cycleText = formatClientCycleBadge(item);
+      if (cycleText) {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold">${escapeHtml(cycleText)}</span>`);
+      }
+      if (num(item.prepaidBalance) > 0) {
+        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#93C5FD] text-[#1D4ED8] text-[11px] font-bold tabular-nums">선결제 잔액 ${money(num(item.prepaidBalance))}</span>`);
+      }
+
+      li.innerHTML = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-base font-bold text-[#191F28] leading-snug break-keep">${escapeHtml(item.name)}</span>
+          </div>
+          <div class="flex items-center justify-end gap-1.5">
+            <div class="inline-flex items-center bg-[#EFF6FF] border border-[#BFDBFE] rounded-[6px] p-0.5 gap-1" onclick="event.stopPropagation()">
+              <button type="button" onclick="adjustClientStock(event, ${item.id}, -1)" class="w-7 h-7 rounded-[6px] bg-white border border-[#BFDBFE] text-[#2563EB] font-bold text-sm flex items-center justify-center">－</button>
+              <span class="text-xs font-bold text-[#2563EB] px-1.5 whitespace-nowrap">재고 ${parseClientNum(item.stock)}</span>
+              <button type="button" onclick="adjustClientStock(event, ${item.id}, 1)" class="w-7 h-7 rounded-[6px] bg-white border border-[#BFDBFE] text-[#2563EB] font-bold text-sm flex items-center justify-center">＋</button>
+            </div>
+            <button type="button" onclick="event.stopPropagation(); openClientStatementModal(${item.id})" class="px-2.5 py-1.5 rounded-[6px] bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-bold">내역</button>
+            <button type="button" onclick="openClientActionModal(event, ${item.id})" class="px-2.5 py-1.5 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-[#6B7684] text-xs font-bold">관리</button>
+          </div>
+        </div>
+
+        <div class="c-item-details ${isSimple ? 'hidden' : 'block'} mt-3 pt-2.5 border-t border-[#F2F4F6] space-y-2">
+          <div class="flex items-center justify-between gap-2">${addrHtml}</div>
+          ${phoneHtml}
+          <div class="flex flex-wrap gap-1.5 pt-0.5">
+            <span class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-xs font-semibold text-[#6B7684]">단가 <strong class="text-[#191F28]">${formatUnitDisplay(item.price, '원')}</strong></span>
+            <span class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-xs font-semibold text-[#6B7684]">배송 <strong class="text-[#191F28]">${formatUnitDisplay(item.qty, '개')}</strong></span>
+            <span class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-xs font-semibold text-[#6B7684]">임대 <strong class="text-[#191F28]">${formatUnitDisplay(item.rental, '대')}</strong></span>
+            ${extraBadges.join('')}
+          </div>
+          ${item.memo ? `<div class="mt-2 p-2.5 bg-[#F8F9FA] rounded-[8px] border-l-3 border-[#D1D6DB] text-xs text-[#6B7684] whitespace-pre-wrap leading-relaxed">${escapeHtml(item.memo)}</div>` : ''}
+        </div>
+      `;
+
+      const wasLongPressed = bindLongPress(li, () => openClientActionModal(null, item.id), 600);
+      li.addEventListener('click', (e) => {
+        if (e.target.closest('button, a')) return;
+        if (wasLongPressed()) return;
+        if (state.clientViewMode === 'list') {
+          tap(15);
+          const det = li.querySelector('.c-item-details');
+          if (det) det.classList.toggle('hidden');
+        }
+      });
+
+      listEl.appendChild(li);
+    });
+  }
+
+  function formatClientClosingBadge(item) {
+    if (!item || !item.closingDay || item.closingDay === 'none') return '';
+    if (item.closingDay === 'eom') return '말일마감';
+    return `${item.closingDay}일마감`;
+  }
+
+  function getBillingCycleRange(closingDay, year, month) {
+    if (!closingDay || closingDay === 'none' || closingDay === 'eom') {
+      const start = toLocalISO(new Date(year, month, 1));
+      const end = toLocalISO(new Date(year, month + 1, 0));
+      return { start, end };
+    }
+    const dayNum = num(closingDay);
+    const prevLastDay = new Date(year, month, 0).getDate();
+    const startDay = Math.min(dayNum + 1, prevLastDay + 1);
+    const startDate = new Date(year, month - 1, startDay);
+    const curLastDay = new Date(year, month + 1, 0).getDate();
+    const endDate = new Date(year, month, Math.min(dayNum, curLastDay));
+    return {
+      start: toLocalISO(startDate),
+      end: toLocalISO(endDate)
+    };
+  }
+
+  function formatClientCycleBadge(item) {
+    if (!item || !item.visitCycle || item.visitCycle === 'irregular') return '';
+    if (item.visitCycle === 'monthly') {
+      if (item.visitMonthlyType === 'weekday') {
+        const weekMap = { '1': '첫째', '2': '둘째', '3': '셋째', '4': '넷째', '5': '다섯째', 'last': '마지막' };
+        const wLabel = weekMap[String(item.visitMonthWeek || '1')] || '';
+        const days = Array.isArray(item.visitMonthWeekdays) && item.visitMonthWeekdays.length
+          ? item.visitMonthWeekdays.map(d => WEEKDAYS[d]).join('·')
+          : '';
+        return days ? `매월 ${wLabel} ${days}` : `매월 ${wLabel} 주`;
+      }
+      return item.visitMonthDay ? `매월 ${item.visitMonthDay}일` : '매월';
+    }
+    const prefix = item.visitCycle === 'biweekly' ? '격주' : '매주';
+    const days = Array.isArray(item.visitDays) && item.visitDays.length
+      ? item.visitDays.map(d => WEEKDAYS[d]).join('·')
+      : '';
+    return days ? `${prefix} ${days}` : prefix;
+  }
+
+  function openClientFormModal(editId = null) {
+    state.editingClientId = editId || null;
+    state.clientFormOpen = true;
+
+    openCustomModal(`
+      <div id="cFormWrap" class="bg-white rounded-[12px] p-4 w-full max-w-md border border-[#E5E8EB] space-y-3 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between pb-2 border-b border-[#F2F4F6]">
+          <div id="cFormTitle" class="text-base font-bold text-[#191F28]">새 거래처 등록</div>
+          <button type="button" onclick="closeClientForm()" class="w-8 h-8 rounded-full bg-[#F2F4F6] text-[#6B7684] font-bold shrink-0">✕</button>
+        </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-[11px] font-bold text-[#6B7684] block mb-1">거래처명 *</label>
@@ -2808,253 +3030,32 @@
             <button type="button" onclick="closeClientForm()" class="py-3 rounded-[8px] bg-[#F2F4F6] text-[#6B7684] font-bold text-sm">닫기</button>
             <button type="button" id="cSaveBtn" onclick="saveClientItem()" class="col-span-2 py-3 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm transition">등록하기</button>
           </div>
-        </div>
 
-        <!-- 검색, 정렬, 보기모드, 빠른 필터 -->
-        <div class="bg-white rounded-[12px] border border-[#E5E8EB] p-3 space-y-2.5">
-          <div class="relative">
-            <input type="text" id="cSearchInput" value="${escapeHtml(state.clientSearch)}" oninput="onClientSearchInput(this.value)" placeholder="거래처명, 초성(ㅎㅂ), 주소, 메모 검색" class="w-full pl-3.5 pr-9 py-2.5 bg-[#F2F4F6] border border-[#E5E8EB] rounded-[8px] text-sm font-medium focus:bg-white focus:border-[#2563EB] outline-none" />
-            <button type="button" id="cClearSearchBtn" onclick="clearClientSearch()" class="${state.clientSearch ? 'flex' : 'hidden'} absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 items-center justify-center rounded-full text-[#8B95A1] hover:text-[#333D4B] font-bold text-sm">✕</button>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <select id="cSortSelect" onchange="onClientSortChange(this.value)" class="flex-1 px-3 py-2 bg-[#F2F4F6] border border-[#E5E8EB] rounded-[8px] text-xs font-bold text-[#333D4B] outline-none">
-              <option value="name" ${state.clientSort === 'name' ? 'selected' : ''}>가나다순</option>
-              <option value="course" ${state.clientSort === 'course' ? 'selected' : ''}>배송 코스순</option>
-              <option value="stockDesc" ${state.clientSort === 'stockDesc' ? 'selected' : ''}>통재고 많은순</option>
-              <option value="rentalDesc" ${state.clientSort === 'rentalDesc' ? 'selected' : ''}>임대 많은순</option>
-              <option value="recent" ${state.clientSort === 'recent' ? 'selected' : ''}>최근 등록순</option>
-            </select>
-            <button type="button" id="cViewToggleBtn" onclick="toggleClientViewMode()" class="px-3.5 py-2 rounded-[8px] text-xs font-bold border transition whitespace-nowrap  ${
-              state.clientViewMode === 'list'
-                ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[#2563EB]'
-                : 'bg-[#F2F4F6] text-[#333D4B] border-[#E5E8EB]'
-            }">
-              ${state.clientViewMode === 'card' ? '≡ 간략히' : '□ 자세히'}
-            </button>
-          </div>
-
-          <div class="grid grid-cols-3 gap-1.5 pt-1 border-t border-[#F2F4F6]">
-            <button type="button" onclick="setClientFilter('all')" class="py-1.5 rounded-[6px] text-xs font-semibold transition ${state.clientFilterMode === 'all' ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'}">전체 보기</button>
-            <button type="button" onclick="setClientFilter('hasStock')" class="py-1.5 rounded-[6px] text-xs font-semibold transition ${state.clientFilterMode === 'hasStock' ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'}">통재고 보유</button>
-            <button type="button" onclick="setClientFilter('hasRental')" class="py-1.5 rounded-[6px] text-xs font-semibold transition ${state.clientFilterMode === 'hasRental' ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white' : 'bg-[#F2F4F6] text-[#6B7684]'}">임대 보유</button>
-          </div>
-        </div>
-
-        <ul id="cListContainer" class="space-y-2.5"></ul>
       </div>
-    `;
+    `, { closeOnBackdrop: false });
 
-    if (state.clientFormOpen && state.editingClientId) {
+    if (state.editingClientId) {
       populateClientFormForEdit(state.editingClientId);
-    }
-
-    renderClientsListOnly();
-  }
-
-  function renderClientsListOnly() {
-    const listEl = document.getElementById('cListContainer');
-    if (!listEl) return;
-
-    let sumRental = 0;
-    let sumStock = 0;
-    state.clients.forEach(item => {
-      sumRental += parseClientNum(item.rental);
-      sumStock += parseClientNum(item.stock);
-    });
-    document.getElementById('cTotalCount').innerText = state.clients.length.toLocaleString();
-    document.getElementById('cTotalRental').innerText = sumRental.toLocaleString();
-    document.getElementById('cTotalStock').innerText = sumStock.toLocaleString();
-
-    const keyword = (state.clientSearch || '').trim().toLowerCase();
-    let filtered = state.clients.filter(item => {
-      if (state.clientFilterMode === 'hasStock' && parseClientNum(item.stock) <= 0) return false;
-      if (state.clientFilterMode === 'hasRental' && parseClientNum(item.rental) <= 0) return false;
-      if (!keyword) return true;
-      return (
-        (item.name || '').toLowerCase().includes(keyword) ||
-        getChosung(item.name || '').toLowerCase().includes(keyword) ||
-        (item.addr || '').toLowerCase().includes(keyword) ||
-        (item.memo || '').toLowerCase().includes(keyword) ||
-        (item.phone || '').toLowerCase().includes(keyword) ||
-        (item.rental || '').toLowerCase().includes(keyword)
-      );
-    });
-
-    filtered.sort((a, b) => {
-      if (state.clientSort === 'course') {
-        const oa = a.courseOrder !== undefined ? a.courseOrder : 999999;
-        const ob = b.courseOrder !== undefined ? b.courseOrder : 999999;
-        if (oa !== ob) return oa - ob;
-        return (a.name || '').localeCompare(b.name || '');
-      }
-      if (state.clientSort === 'stockDesc') return parseClientNum(b.stock) - parseClientNum(a.stock);
-      if (state.clientSort === 'rentalDesc') return parseClientNum(b.rental) - parseClientNum(a.rental);
-      if (state.clientSort === 'recent') return (b.id || 0) - (a.id || 0);
-      return (a.name || '').localeCompare(b.name || '');
-    });
-
-    document.getElementById('cFilteredCount').innerText = filtered.length.toLocaleString();
-    listEl.innerHTML = '';
-
-    if (filtered.length === 0) {
-      listEl.innerHTML = `
-        <li class="text-center py-12 px-4 bg-white rounded-[12px] border border-dashed border-[#D1D6DB]">
-          <div class="text-sm font-bold text-[#191F28]">${state.clients.length === 0 ? '등록된 거래처가 없습니다' : '조건에 맞는 거래처가 없습니다'}</div>
-          <div class="text-xs text-[#8B95A1] mt-1.5 leading-relaxed">
-            ${state.clients.length === 0
-              ? '상단 <b>[＋ 거래처 등록]</b>으로 추가하거나<br/>하단 <b>[설정]</b>에서 기존 거래처 백업 파일을 불러오세요.'
-              : '검색어나 필터 조건을 변경해 보세요.'}
-          </div>
-        </li>
-      `;
-      return;
-    }
-
-    const isSimple = state.clientViewMode === 'list';
-
-    filtered.forEach(item => {
-      const li = document.createElement('li');
-      li.className = 'select-none bg-white rounded-[12px] border border-[#E5E8EB] border-l-4 border-l-[#2563EB]  p-3.5 transition cursor-pointer';
-
-      const searchQuery = escapeJsAttr(item.addr || item.name || '');
-      const addrHtml = item.addr
-        ? `<span class="text-xs text-[#6B7684] break-words flex-1">${escapeHtml(item.addr)}</span>
-           <button type="button" onclick="openNaverMap(event, '${searchQuery}')" class="px-2.5 py-1 rounded-[6px] bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0] text-[11px] font-bold shrink-0">네이버지도</button>`
-        : `<span class="text-xs text-[#8B95A1]">주소 미입력</span>`;
-
-      const phoneHtml = item.phone
-        ? `<div class="flex items-center justify-between gap-2">
-             <span class="text-xs text-[#6B7684]">${escapeHtml(item.phone)}</span>
-             <a href="tel:${escapeHtml(item.phone)}" onclick="event.stopPropagation()" class="px-2.5 py-1 rounded-[6px] bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE] text-[11px] font-bold shrink-0">통화하기</a>
-           </div>`
-        : '';
-
-      const extraBadges = [];
-      if (item.statementName && item.statementName.trim()) {
-        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold">명세표: ${escapeHtml(item.statementName.trim())}</span>`);
-      }
-      if (item.paymentType && item.paymentType !== '미지정') {
-        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[11px] font-bold">${escapeHtml(item.paymentType)}</span>`);
-      }
-      const closingBadge = formatClientClosingBadge(item);
-      if (closingBadge) {
-        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#F8F9FA] border border-[#E5E8EB] text-[#333D4B] text-[11px] font-bold">${escapeHtml(closingBadge)}</span>`);
-      }
-      const cycleText = formatClientCycleBadge(item);
-      if (cycleText) {
-        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] text-[11px] font-bold">${escapeHtml(cycleText)}</span>`);
-      }
-      if (num(item.prepaidBalance) > 0) {
-        extraBadges.push(`<span class="px-2 py-0.5 rounded-[6px] bg-[#EFF6FF] border border-[#93C5FD] text-[#1D4ED8] text-[11px] font-bold tabular-nums">선결제 잔액 ${money(num(item.prepaidBalance))}</span>`);
-      }
-
-      li.innerHTML = `
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-base font-bold text-[#191F28] leading-snug break-keep">${escapeHtml(item.name)}</span>
-          </div>
-          <div class="flex items-center justify-end gap-1.5">
-            <div class="inline-flex items-center bg-[#EFF6FF] border border-[#BFDBFE] rounded-[6px] p-0.5 gap-1" onclick="event.stopPropagation()">
-              <button type="button" onclick="adjustClientStock(event, ${item.id}, -1)" class="w-7 h-7 rounded-[6px] bg-white border border-[#BFDBFE] text-[#2563EB] font-bold text-sm flex items-center justify-center">－</button>
-              <span class="text-xs font-bold text-[#2563EB] px-1.5 whitespace-nowrap">재고 ${parseClientNum(item.stock)}</span>
-              <button type="button" onclick="adjustClientStock(event, ${item.id}, 1)" class="w-7 h-7 rounded-[6px] bg-white border border-[#BFDBFE] text-[#2563EB] font-bold text-sm flex items-center justify-center">＋</button>
-            </div>
-            <button type="button" onclick="event.stopPropagation(); openClientStatementModal(${item.id})" class="px-2.5 py-1.5 rounded-[6px] bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-xs font-bold">내역</button>
-            <button type="button" onclick="openClientActionModal(event, ${item.id})" class="px-2.5 py-1.5 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-[#6B7684] text-xs font-bold">관리</button>
-          </div>
-        </div>
-
-        <div class="c-item-details ${isSimple ? 'hidden' : 'block'} mt-3 pt-2.5 border-t border-[#F2F4F6] space-y-2">
-          <div class="flex items-center justify-between gap-2">${addrHtml}</div>
-          ${phoneHtml}
-          <div class="flex flex-wrap gap-1.5 pt-0.5">
-            <span class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-xs font-semibold text-[#6B7684]">단가 <strong class="text-[#191F28]">${formatUnitDisplay(item.price, '원')}</strong></span>
-            <span class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-xs font-semibold text-[#6B7684]">배송 <strong class="text-[#191F28]">${formatUnitDisplay(item.qty, '개')}</strong></span>
-            <span class="px-2.5 py-1 rounded-[6px] bg-[#F2F4F6] border border-[#E5E8EB] text-xs font-semibold text-[#6B7684]">임대 <strong class="text-[#191F28]">${formatUnitDisplay(item.rental, '대')}</strong></span>
-            ${extraBadges.join('')}
-          </div>
-          ${item.memo ? `<div class="mt-2 p-2.5 bg-[#F8F9FA] rounded-[8px] border-l-3 border-[#D1D6DB] text-xs text-[#6B7684] whitespace-pre-wrap leading-relaxed">${escapeHtml(item.memo)}</div>` : ''}
-        </div>
-      `;
-
-      const wasLongPressed = bindLongPress(li, () => openClientActionModal(null, item.id), 600);
-      li.addEventListener('click', (e) => {
-        if (e.target.closest('button, a')) return;
-        if (wasLongPressed()) return;
-        if (state.clientViewMode === 'list') {
-          tap(15);
-          const det = li.querySelector('.c-item-details');
-          if (det) det.classList.toggle('hidden');
-        }
-      });
-
-      listEl.appendChild(li);
-    });
-  }
-
-  function formatClientClosingBadge(item) {
-    if (!item || !item.closingDay || item.closingDay === 'none') return '';
-    if (item.closingDay === 'eom') return '말일마감';
-    return `${item.closingDay}일마감`;
-  }
-
-  function getBillingCycleRange(closingDay, year, month) {
-    if (!closingDay || closingDay === 'none' || closingDay === 'eom') {
-      const start = toLocalISO(new Date(year, month, 1));
-      const end = toLocalISO(new Date(year, month + 1, 0));
-      return { start, end };
-    }
-    const dayNum = num(closingDay);
-    const prevLastDay = new Date(year, month, 0).getDate();
-    const startDay = Math.min(dayNum + 1, prevLastDay + 1);
-    const startDate = new Date(year, month - 1, startDay);
-    const curLastDay = new Date(year, month + 1, 0).getDate();
-    const endDate = new Date(year, month, Math.min(dayNum, curLastDay));
-    return {
-      start: toLocalISO(startDate),
-      end: toLocalISO(endDate)
-    };
-  }
-
-  function formatClientCycleBadge(item) {
-    if (!item || !item.visitCycle || item.visitCycle === 'irregular') return '';
-    if (item.visitCycle === 'monthly') {
-      if (item.visitMonthlyType === 'weekday') {
-        const weekMap = { '1': '첫째', '2': '둘째', '3': '셋째', '4': '넷째', '5': '다섯째', 'last': '마지막' };
-        const wLabel = weekMap[String(item.visitMonthWeek || '1')] || '';
-        const days = Array.isArray(item.visitMonthWeekdays) && item.visitMonthWeekdays.length
-          ? item.visitMonthWeekdays.map(d => WEEKDAYS[d]).join('·')
-          : '';
-        return days ? `매월 ${wLabel} ${days}` : `매월 ${wLabel} 주`;
-      }
-      return item.visitMonthDay ? `매월 ${item.visitMonthDay}일` : '매월';
-    }
-    const prefix = item.visitCycle === 'biweekly' ? '격주' : '매주';
-    const days = Array.isArray(item.visitDays) && item.visitDays.length
-      ? item.visitDays.map(d => WEEKDAYS[d]).join('·')
-      : '';
-    return days ? `${prefix} ${days}` : prefix;
-  }
-
-  function toggleClientForm(forceOpen = null) {
-    const next = forceOpen !== null ? forceOpen : !state.clientFormOpen;
-    if (next) {
-      state.clientFormOpen = true;
-      renderClientsTab();
+    } else {
       setTimeout(() => {
         const el = document.getElementById('cName');
         if (el) el.focus();
       }, 60);
-    } else {
+    }
+  }
+
+  function toggleClientForm(forceOpen = null) {
+    if (forceOpen === false) {
       closeClientForm();
+    } else {
+      openClientFormModal(null);
     }
   }
 
   function closeClientForm() {
     state.clientFormOpen = false;
     state.editingClientId = null;
-    renderClientsTab();
+    closeCustomModal();
   }
 
   function toggleClientExtraSection(forceOpen = null) {
@@ -3286,29 +3287,15 @@
       const idx = state.clients.findIndex(c => c.id === state.editingClientId);
       if (idx > -1) state.clients[idx] = { ...state.clients[idx], ...newItem };
       persistClients();
-      showToast(`✅ '${name}' 정보가 수정되었습니다.`);
       closeClientForm();
+      if (state.activeTab === 'clients') renderClientsListOnly();
+      showToast(`✅ '${name}' 정보가 수정되었습니다.`);
     } else {
       state.clients.push(newItem);
       persistClients();
+      closeClientForm();
+      if (state.activeTab === 'clients') renderClientsListOnly();
       showToast(`✅ '${name}' 거래처가 등록되었습니다.`);
-      ['cName', 'cStatementName', 'cPhone', 'cAddr', 'cPrice', 'cQty', 'cRental', 'cStock', 'cMemo', 'cVisitMonthDay'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.value = '';
-      });
-      document.getElementById('cPaymentType').value = '미지정';
-      if (document.getElementById('cClosingDay')) document.getElementById('cClosingDay').value = 'none';
-      document.getElementById('cVisitCycle').value = 'irregular';
-      setMonthlyTypeUI('date');
-      if (document.getElementById('cVisitMonthWeek')) document.getElementById('cVisitMonthWeek').value = '1';
-      document.querySelectorAll('.c-weekday-btn, .c-month-weekday-btn').forEach(btn => {
-        btn.dataset.selected = 'false';
-        const isMonth = btn.classList.contains('c-month-weekday-btn');
-        btn.className = `${isMonth ? 'c-month-weekday-btn' : 'c-weekday-btn'} py-2 rounded-[6px] text-xs font-bold border border-[#E5E8EB] bg-white text-[#6B7684] transition`;
-      });
-      updateVisitCycleUI();
-      renderClientsListOnly();
-      document.getElementById('cName').focus();
     }
   }
 
@@ -3357,11 +3344,7 @@
       openClientPrepaidModal(id);
     };
     document.getElementById('cmEditClient').onclick = () => {
-      closeCustomModal();
-      state.editingClientId = id;
-      state.clientFormOpen = true;
-      renderClientsTab();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      openClientFormModal(id);
     };
     document.getElementById('cmDelClient').onclick = () => {
       closeCustomModal();
